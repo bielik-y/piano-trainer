@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>notation-view — отладка</title>
+    <style>
+      body { margin: 0; padding: 16px; background: #eef1f7; color: #0b1220; font: 14px/1.4 system-ui, sans-serif; }
+      h1 { font-size: 16px; margin: 0 0 12px; }
+      .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+      button, select, input { font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(15, 25, 50, 0.2); background: #fff; }
+      button.on { background: #0b1220; color: #fff; }
+      button:disabled { opacity: 0.4; }
+      input { width: 80px; border-radius: 8px; }
+      #info { font-weight: 700; min-width: 220px; }
+      #card { background: #fff; border-radius: 28px; padding: 16px 0; box-shadow: 0 1px 8px rgba(15, 25, 50, 0.1); overflow: hidden; }
+      #log { margin-top: 12px; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #4a5570; max-height: 260px; overflow: auto; }
+    </style>
+    <style>
+      /* те же правила темы, что в index.html */
+      #score { color: #0b1220; font-family: Manrope, system-ui, sans-serif; }
+      #score svg { display: block; width: 100%; height: auto; overflow: visible; }
+      #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
+    </style>
+  </head>
+  <body>
+    <h1>notation-view — отладка (шлёт те же сообщения, что будет слать RN)</h1>
+    <div class="bar">
+      <select id="fixture"></select>
+      <button id="per1" class="on">1 такт</button>
+      <button id="per2">2 такта</button>
+      <button id="prev">‹</button>
+      <button id="next">›</button>
+      <label>ширина, px <input id="width" type="number" value="732" min="200" max="1400" step="10" /></label>
+      <label>scale <input id="scale" type="number" value="50" min="10" max="100" step="2" /></label>
+    </div>
+    <div class="bar"><span id="info">загрузка Verovio…</span></div>
+    <div id="card"><div id="score"></div></div>
+    <div id="log"></div>
+    <script type="module" src="/src/debug.ts"></script>
+  </body>
+</html>

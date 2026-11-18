@@ -4,8 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
     <style>
+      /* Тема чтения (docs/NOTES_SCREEN_PLAN.md §3): ноты ink, линии нотоносца ink 42 % */
       html, body { margin: 0; padding: 0; background: transparent; }
-      #score svg { width: 100%; height: auto; }
+      #score {
+        color: #0b1220;
+        font-family: Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      #score svg { display: block; width: 100%; height: auto; overflow: visible; }
+      #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
       .note-correct { fill: #2e9d4f; }
       .note-wrong { fill: #d64545; }
       .note-missed { fill: #b0b0b0; }

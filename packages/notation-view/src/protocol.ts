@@ -3,13 +3,19 @@
  * Импортируется обеими сторонами: apps/mobile (services/notation) и этим бандлом.
  * См. docs/ARCHITECTURE.md §6.5.
  */
-import type { Staff } from '@piano/score-core';
+import type { MeasureInfo, Staff } from '@piano/score-core';
 
 export type HighlightState = 'correct' | 'wrong' | 'missed' | 'cursor';
 
 /** RN → WebView */
 export type HostToViewMessage =
   | { type: 'load'; musicXml: string }
+  /**
+   * Нарисовать такты fromMeasure…toMeasure (индексы MeasureInfo.index с 0, включительно)
+   * на ширину widthPx. scale — масштаб Verovio (по умолчанию 50: горизонтальный режим).
+   * Временное сообщение дня 1 (docs/NOTES_SCREEN_PLAN.md §6): позже его заменят setLayout/goToPage.
+   */
+  | { type: 'render'; fromMeasure: number; toMeasure: number; widthPx: number; scale?: number }
   | { type: 'showRange'; fromMeasure: number; toMeasure: number; staves: Staff[] }
   | { type: 'showAll'; staves: Staff[] }
   | { type: 'highlight'; ids: string[]; state: HighlightState }
@@ -19,6 +25,7 @@ export type HostToViewMessage =
 /** WebView → RN */
 export type ViewToHostMessage =
   | { type: 'ready'; verovioVersion: string }
-  | { type: 'loaded'; measureCount: number; pageCount: number }
-  | { type: 'rendered'; fromMeasure: number; toMeasure: number }
+  /** measures — номер и размер каждого такта: из них шапка экрана берёт «Такт 5» и «4/4». */
+  | { type: 'loaded'; measureCount: number; measures: MeasureInfo[] }
+  | { type: 'rendered'; fromMeasure: number; toMeasure: number; renderMs: number }
   | { type: 'error'; message: string };

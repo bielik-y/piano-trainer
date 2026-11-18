@@ -31,7 +31,7 @@
   - iOS: CoreMIDI, приём `noteOn`/`noteOff`/`CC64` с `MIDITimeStamp`; BLE через `CABTMIDICentralViewController`
   - Android: `android.media.midi.MidiManager`, USB и BLE (`openBluetoothDevice`), разрешения BLE
   - Сравнить с готовыми библиотеками (например `@motiz88/react-native-midi`), если они живы, взять их
-- ⬜ `notation-view`: Vite-бандл Verovio (WASM) → HTML-ассет → `react-native-webview`, загрузка MusicXML
+- 🟨 `notation-view`: Vite-бандл Verovio (WASM) → HTML-ассет → `react-native-webview`, загрузка MusicXML — бандл (один `index.html`, 8,2 МБ, gzip 2,4 МБ) и рендер диапазона тактов работают в браузере (2026-11-18); WebView на телефоне — день 2 плана экрана «Ноты»
 - ⬜ (не приоритет) Нажатие клавиши подсвечивает соответствующую ноту на стане
 - ⬜ Замер: время рендера 4 тактов и всей партитуры на 10 страниц; (не приоритет) задержка «клавиша → подсветка» (цель < 50 мс по ощущениям, < 30 мс от нативной метки до JS)
 - ⬜ Проверить способ получения `xml:id` и `staff` для каждой ноты (MEI vs toolkit API)
