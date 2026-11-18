@@ -4,7 +4,7 @@ import createVerovioModule from 'verovio/wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import friendInMe from '../../score-core/fixtures/friend-in-me.musicxml?raw';
 import readingBasic from '../../score-core/fixtures/reading-basic.musicxml?raw';
-import { hidePartNames, renderRange } from './render';
+import { hidePartNames, normalizeStaves, prepareMusicXml, renderRange } from './render';
 
 let toolkit: VerovioToolkit;
 beforeAll(async () => {
@@ -44,6 +44,24 @@ describe('renderRange (Verovio 6.3)', () => {
     toolkit.loadData(hidePartNames(readingBasic));
     expect(renderRange(toolkit, { fromMeasure: 1, toMeasure: 1, widthPx: 732 })).not.toContain('class="label"');
     expect(hidePartNames(hidePartNames(readingBasic))).toBe(hidePartNames(readingBasic));
+  });
+
+  it('нижний нотоносец рисуется, даже если <staves> объявлен не в первом такте', () => {
+    toolkit.loadData(friendInMe);
+    expect(count(renderRange(toolkit, { fromMeasure: 0, toMeasure: 1, widthPx: 732 }), 'staff')).toBe(2);
+    toolkit.loadData(prepareMusicXml(friendInMe));
+    expect(count(renderRange(toolkit, { fromMeasure: 0, toMeasure: 1, widthPx: 732 }), 'staff')).toBe(4);
+    // такт 10 (индекс 9), где левая рука есть в исходных данных
+    expect(count(renderRange(toolkit, { fromMeasure: 9, toMeasure: 9, widthPx: 732 }), 'staff')).toBe(2);
+  }, 30_000);
+
+  it('normalizeStaves не трогает корректные и одностановые файлы', () => {
+    expect(normalizeStaves(readingBasic)).toBe(readingBasic);
+    const single = '<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes></measure></part></score-partwise>';
+    expect(normalizeStaves(single)).toBe(single);
+    const fixed = normalizeStaves(friendInMe);
+    expect(fixed.indexOf('<staves>')).toBeLessThan(fixed.indexOf('<measure number="2"'));
+    expect(normalizeStaves(fixed)).toBe(fixed);
   });
 
   it('другая ширина — другой viewBox', () => {

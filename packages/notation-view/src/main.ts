@@ -5,7 +5,7 @@ import { readMeasures } from '@piano/score-core';
 import { VerovioToolkit } from 'verovio/esm';
 import createVerovioModule from 'verovio/wasm';
 import type { HostToViewMessage, ViewToHostMessage } from './protocol';
-import { hidePartNames, renderRange } from './render';
+import { prepareMusicXml, renderRange } from './render';
 
 declare global {
   interface Window {
@@ -29,7 +29,7 @@ function handle(message: HostToViewMessage) {
   switch (message.type) {
     case 'load': {
       const tk = requireToolkit();
-      if (!tk.loadData(hidePartNames(message.musicXml))) throw new Error('Verovio не смог загрузить MusicXML');
+      if (!tk.loadData(prepareMusicXml(message.musicXml))) throw new Error('Verovio не смог загрузить MusicXML');
       const measures = readMeasures(message.musicXml);
       measureCount = measures.length;
       post({ type: 'loaded', measureCount, measures });

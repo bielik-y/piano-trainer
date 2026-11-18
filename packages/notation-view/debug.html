@@ -13,12 +13,12 @@
       button:disabled { opacity: 0.4; }
       input { width: 80px; border-radius: 8px; }
       #info { font-weight: 700; min-width: 220px; }
-      #card { background: #fff; border-radius: 28px; padding: 16px 0; box-shadow: 0 1px 8px rgba(15, 25, 50, 0.1); overflow: hidden; }
+      #card { max-width: 926px; background: #fff; border-radius: 28px; padding: 16px 0; box-shadow: 0 1px 8px rgba(15, 25, 50, 0.1); overflow: hidden; }
       #log { margin-top: 12px; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #4a5570; max-height: 260px; overflow: auto; }
     </style>
     <style>
       /* те же правила темы, что в index.html */
-      #score { color: #0b1220; font-family: Manrope, system-ui, sans-serif; }
+      #score { max-width: 100%; color: #0b1220; font-family: Manrope, system-ui, sans-serif; }
       #score svg { display: block; width: 100%; height: auto; overflow: visible; }
       #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
     </style>
@@ -31,7 +31,7 @@
       <button id="per2">2 такта</button>
       <button id="prev">‹</button>
       <button id="next">›</button>
-      <label>ширина, px <input id="width" type="number" value="732" min="200" max="1400" step="10" /></label>
+      <label>ширина, px <input id="width" type="number" value="732" min="200" max="926" step="10" /></label>
       <label>scale <input id="scale" type="number" value="50" min="10" max="100" step="2" /></label>
     </div>
     <div class="bar"><span id="info">загрузка Verovio…</span></div>

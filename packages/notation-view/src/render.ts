@@ -9,6 +9,41 @@ export function hidePartNames(musicXml: string): string {
   return musicXml.replace(/<part-name\b(?![^>]*print-object)([^>]*)>/g, '<part-name print-object="no"$1>');
 }
 
+/**
+ * Если число нотоносцев (<staves>) объявлено не в первом такте, Verovio не создаёт
+ * нижние нотоносцы вовсе («Staff 2 cannot be found») — так бывает у результата OMR,
+ * когда первая страница распознана одной строкой. Переносим объявление в первый такт
+ * (вместе с ключом нижнего нотоносца и фигурной скобкой, внутрь первого блока <attributes>), чтобы оба стана рисовались с начала.
+ * Причину чиним и в omr-worker, это — защита на стороне экрана.
+ */
+export function normalizeStaves(musicXml: string): string {
+  const staves = [...musicXml.matchAll(/<staves>\s*(\d+)\s*<\/staves>/g)].map((m) => Number(m[1]));
+  const count = Math.max(0, ...staves);
+  if (count < 2) return musicXml;
+
+  const first = /(<measure\b[^>]*>)([\s\S]*?)<\/measure>/.exec(musicXml);
+  if (!first || /<staves>/.test(first[2]!)) return musicXml;
+  const firstAttributes = /<attributes>[\s\S]*?<\/attributes>/.exec(first[2]!);
+  if (!firstAttributes) return musicXml;
+
+  const clefs = [...Array(count - 1).keys()]
+    .map((i) => i + 2)
+    .map((n) => {
+      const found = new RegExp(`<clef\\s+number="${n}"[^>]*>[\\s\\S]*?</clef>`).exec(musicXml);
+      return found ? found[0] : `<clef number="${n}"><sign>F</sign><line>4</line></clef>`;
+    })
+    .join('');
+  // Verovio учитывает <staves> только внутри самого первого блока <attributes> партии.
+  const insert = `<staves>${count}</staves><part-symbol>brace</part-symbol>${clefs}`;
+  const closeAt = first.index + first[1]!.length + firstAttributes.index + firstAttributes[0].length - '</attributes>'.length;
+  return musicXml.slice(0, closeAt) + insert + musicXml.slice(closeAt);
+}
+
+/** Всё, что нужно сделать с MusicXML перед загрузкой в Verovio. */
+export function prepareMusicXml(musicXml: string): string {
+  return hidePartNames(normalizeStaves(musicXml));
+}
+
 /** То, что нужно от VerovioToolkit; позволяет подставлять его в тестах. */
 export interface ToolkitLike {
   setOptions(options: Record<string, unknown>): void;
