@@ -8,7 +8,7 @@ import {
   type UpdatePiece,
 } from '@piano/contracts';
 
-import { apiForm, apiJson, apiSend } from './client';
+import { apiForm, apiJson, apiSend, apiText } from './client';
 
 /** Файл с телефона для загрузки: uri из пикера. */
 export type LocalFile = { uri: string; name: string; type: string; size?: number };
@@ -60,4 +60,9 @@ export function deletePiece(id: string): Promise<void> {
 
 export function markPieceOpened(id: string): Promise<Piece> {
   return apiJson(Piece, `/pieces/${id}/opened`, { method: 'POST' });
+}
+
+/** MusicXML партитуры. В Piece.scoreUrl уже есть префикс /v1, а apiBaseUrl() его содержит. */
+export function fetchScoreXml(id: string): Promise<string> {
+  return apiText(`/pieces/${id}/score.musicxml`);
 }

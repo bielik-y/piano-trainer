@@ -15,6 +15,9 @@ pnpm dev:mobile
 На iPhone открой **Expo Go** → в разделе **Development servers** нажми `piano-trainer`.
 Если его там нет, отсканируй QR-код камерой или выбери «Enter URL manually» → `exp://<IP компьютера>:8081`.
 
+- Перед запуском скрипт сам собирает бандл нот для экрана «Ноты» (`packages/notation-view` → `apps/mobile/assets/notation/`), если его нет или исходники новее. Вручную: `pnpm --filter @piano/notation-view build:mobile`.
+- После изменений в `metro.config.js` или при ошибке «Unable to resolve … notation/index.html» запусти один раз с очисткой кэша: `pnpm dev:mobile -c`.
+- Чтобы открыть ноты (Play на странице произведения), нужен API: `pnpm dev:api`.
 - Телефон и компьютер должны быть в одной Wi-Fi сети.
 - После правок кода приложение обновится само. Если что-то зависло, нажми `r` в терминале.
 - Остановить сервер: `Ctrl + C`.

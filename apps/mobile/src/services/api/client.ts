@@ -113,6 +113,12 @@ export async function apiJson<T>(
   return schema.parse(await res.json());
 }
 
+/** GET с текстовым ответом (например, MusicXML партитуры). */
+export async function apiText(path: string): Promise<string> {
+  const res = await authorized(path, { method: 'GET', headers: {} });
+  return res.text();
+}
+
 /** Запрос без тела ответа (204) или с ответом, который не нужен. */
 export async function apiSend(path: string, init: { method: string; body?: unknown }) {
   await authorized(path, {

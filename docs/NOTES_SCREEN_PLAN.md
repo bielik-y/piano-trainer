@@ -144,6 +144,15 @@
 - **Не сделано:** шрифт Manrope в бандл не встроен (в нотах почти нет текста; на телефоне подставится системный), `inlineGlyphs` не понадобился — `<use xlink:href>` рисуется в Chrome. Проверку в WebView iOS/Android делаем в день 2.
 - Время рендера в headless-браузере не замерялось (`performance.now` там грубый) — замер на телефоне в день 5.
 
+**День 2 — реализован 2026-11-19, ждёт проверки на iPhone.** Что сделано:
+- Бандл попадает в приложение как ассет: `pnpm --filter @piano/notation-view build:mobile` кладёт `dist/index.html` в `apps/mobile/assets/notation/index.html` (в `.gitignore`), `pnpm dev:mobile` пересобирает его сам, если исходники новее. `apps/mobile/metro.config.js` добавляет `html` в `assetExts`; проверено: Metro собирает iOS-бандл и отдаёт файл (8,2 МБ) байт в байт.
+- Собранный `dist/index.html` проверен отдельно от Vite (страница-обёртка в headless Chrome): `ready` → `loaded` → `rendered`, высота 230 px для двух тактов `reading-basic`.
+- `rendered` теперь несёт `heightPx` — по нему экран задаёт высоту WebView.
+- Мобилка: `services/notation` (`bundle.ts` — файл из ассетов через `expo-asset`; `notation-view.tsx` — WebView + очередь сообщений до `ready`), `features/notes/queries.ts` (MusicXML через `GET /pieces/:id/score.musicxml`, в AsyncStorage-кэш не пишется), маршрут `piece/[id]/notes`, Play на странице произведения ведёт на него.
+- Временная dev-панель (`__DEV__`): такты N–M, время рендера и подготовки бандла, кнопки ‹ ›. Убрать в день 3.
+- Версии: `expo-constants` поднят до ~58.0.16 (новый `expo-asset` тянул его, иначе в `expo-doctor` дубликат). `npx expo lint` в проекте не настроен (ESLint не установлен) — не запускался.
+- Загрузка локального файла в WebView (`allowingReadAccessToURL`) в документации Expo не описана — подтверждается на телефоне. Запасные варианты: прочитать файл строкой через `expo-file-system` и передать `source={{ html }}`; либо в dev грузить бандл с Vite по сети.
+
 Отдельно, вне этих дней: исправить объявление `<staves>` в `omr-worker` (§3, «Известная проблема данных»).
 
 ### День 1. Verovio рисует ноты в браузере — задачи

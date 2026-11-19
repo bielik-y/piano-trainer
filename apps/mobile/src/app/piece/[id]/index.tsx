@@ -114,12 +114,14 @@ function Hero({
   title,
   composer,
   canPlay,
+  onPlay,
 }: {
   hue: number;
   status: 'new' | 'digitizing' | 'failed' | null;
   title: string;
   composer: string;
   canPlay: boolean;
+  onPlay?: () => void;
 }) {
   return (
     <View style={styles.hero}>
@@ -129,7 +131,7 @@ function Hero({
         muted={status === 'failed'}
         style={{ marginTop: -6, marginBottom: 4 }}
       >
-        {canPlay ? <PlayButton size={68} label={`Прослушать: ${title}`} /> : null}
+        {canPlay ? <PlayButton size={68} label={`Открыть ноты: ${title}`} onPress={onPlay} /> : null}
       </Orb>
       {status ? <Tag status={status} /> : null}
       <Text style={styles.ptitle}>{title}</Text>
@@ -184,6 +186,7 @@ function PieceView({ piece }: { piece: Piece }) {
           title={piece.title}
           composer={piece.composer ?? 'Автор не указан'}
           canPlay
+          onPlay={() => router.push({ pathname: '/piece/[id]/notes', params: { id: piece.id } })}
         />
         <View style={styles.stats}>
           <Stat label="Тактов" value={String(piece.measureCount)} />

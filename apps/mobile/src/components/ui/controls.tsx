@@ -32,14 +32,22 @@ export function Press({
   );
 }
 
-/** Play на сфере — белое стекло. Нотная визуализация ещё не сделана, поэтому ничего не делает. */
-export function PlayButton({ size = 44, label }: { size?: number; label: string }) {
+/** Play на сфере — белое стекло. */
+export function PlayButton({
+  size = 44,
+  label,
+  onPress,
+}: {
+  size?: number;
+  label: string;
+  onPress?: () => void;
+}) {
   return (
     <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       scale={0.9}
-      onPress={() => {}}
+      onPress={onPress}
       style={[styles.play, { width: size, height: size, borderRadius: size / 2 }]}
     >
       <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFill} />
