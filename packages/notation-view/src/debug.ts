@@ -84,7 +84,7 @@ window.ReactNativeWebView = {
         break;
       }
       case 'rendered':
-        log(`rendered: такты ${msg.fromMeasure}–${msg.toMeasure} за ${msg.renderMs} мс`);
+        log(`rendered: такты ${msg.fromMeasure}–${msg.toMeasure} за ${msg.renderMs} мс, высота ${msg.heightPx} px`);
         break;
       case 'error':
         log(`ОШИБКА: ${msg.message}`);

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# Собранный бандл нот для WebView мобилки (pnpm --filter @piano/notation-view build:mobile)
+apps/mobile/assets/notation/
 coverage/
 .turbo/
 *.tsbuildinfo

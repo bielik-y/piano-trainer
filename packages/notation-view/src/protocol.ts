@@ -27,5 +27,6 @@ export type ViewToHostMessage =
   | { type: 'ready'; verovioVersion: string }
   /** measures — номер и размер каждого такта: из них шапка экрана берёт «Такт 5» и «4/4». */
   | { type: 'loaded'; measureCount: number; measures: MeasureInfo[] }
-  | { type: 'rendered'; fromMeasure: number; toMeasure: number; renderMs: number }
+  /** heightPx — высота нарисованных нот при ширине widthPx: по ней RN задаёт высоту WebView. */
+  | { type: 'rendered'; fromMeasure: number; toMeasure: number; renderMs: number; heightPx: number }
   | { type: 'error'; message: string };

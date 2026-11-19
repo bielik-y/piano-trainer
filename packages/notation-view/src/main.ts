@@ -56,6 +56,7 @@ function handle(message: HostToViewMessage) {
         fromMeasure: message.fromMeasure,
         toMeasure: message.toMeasure,
         renderMs: Math.round(performance.now() - started),
+        heightPx: Math.ceil(target.getBoundingClientRect().height),
       });
       return;
     }
