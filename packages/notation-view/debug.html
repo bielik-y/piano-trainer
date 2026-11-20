@@ -19,6 +19,8 @@
     <style>
       /* те же правила темы, что в index.html */
       #score { max-width: 100%; color: #0b1220; font-family: Manrope, system-ui, sans-serif; }
+      #score.page-in { animation: page-in 150ms ease-out; }
+      @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
       #score svg { display: block; width: 100%; height: auto; overflow: visible; }
       #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
     </style>

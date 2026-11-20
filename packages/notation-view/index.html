@@ -10,6 +10,9 @@
         color: #0b1220;
         font-family: Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif;
       }
+      /* Смена страницы: короткое проявление (сдвиг и «Уменьшение движения» — день 5) */
+      #score.page-in { animation: page-in 150ms ease-out; }
+      @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
       #score svg { display: block; width: 100%; height: auto; overflow: visible; }
       #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
       .note-correct { fill: #2e9d4f; }

@@ -1,0 +1,88 @@
+/**
+ * Листание страницами по 1 или 2 такта (горизонтальный режим, docs/NOTES_SCREEN_PLAN.md §2.3–2.4).
+ * Чистый TS без DOM и Verovio: им пользуются и экран в React Native, и бандл WebView.
+ * Все индексы тактов — MeasureInfo.index, с 0.
+ */
+import type { MeasureInfo, TimeSignature } from '@piano/score-core';
+
+export type PerScreen = 1 | 2;
+
+export interface PageRange {
+  first: number;
+  last: number;
+}
+
+/** Сколько страниц в пьесе; у пустой пьесы их нет. */
+export function pageCount(measureCount: number, perScreen: PerScreen): number {
+  return measureCount <= 0 ? 0 : Math.ceil(measureCount / perScreen);
+}
+
+/** Такты страницы. Страница вне диапазона зажимается; последняя страница может быть короче. */
+export function pageRange(page: number, measureCount: number, perScreen: PerScreen): PageRange {
+  const count = pageCount(measureCount, perScreen);
+  if (count === 0) throw new Error('В пьесе нет тактов');
+  const safe = Math.min(Math.max(0, Math.trunc(page)), count - 1);
+  const first = safe * perScreen;
+  return { first, last: Math.min(first + perScreen - 1, measureCount - 1) };
+}
+
+/** Страница, на которой находится такт. Такт вне пьесы зажимается к первому или последнему. */
+export function pageForMeasure(index: number, measureCount: number, perScreen: PerScreen): number {
+  const count = pageCount(measureCount, perScreen);
+  if (count === 0) return 0;
+  const safe = Math.min(Math.max(0, Math.trunc(index)), measureCount - 1);
+  return Math.floor(safe / perScreen);
+}
+
+/**
+ * Страница после смены «Тактов на экране»: остаёмся на том же первом видимом такте.
+ * Переход с 2 на 1 оставляет первый такт пары, с 1 на 2 может показать его второй половиной пары.
+ */
+export function repage(
+  page: number,
+  from: PerScreen,
+  to: PerScreen,
+  measureCount: number,
+): number {
+  const { first } = pageRange(page, measureCount, from);
+  return pageForMeasure(first, measureCount, to);
+}
+
+export type MeasureLookup = { ok: true; index: number } | { ok: false; hint: string };
+
+/**
+ * «Перейти к такту»: введённый номер → индекс такта. Сравнение со строкой MeasureInfo.number,
+ * поэтому находятся затакт «0» и такты вида «12a». Если такта с таким номером нет — подсказка с границами.
+ */
+export function resolveMeasureInput(text: string, measures: readonly MeasureInfo[]): MeasureLookup {
+  const first = measures[0];
+  const last = measures[measures.length - 1];
+  if (!first || !last) return { ok: false, hint: 'В пьесе нет тактов' };
+  const hint = `В пьесе такты с ${first.number} по ${last.number}`;
+  const wanted = text.trim().toLowerCase();
+  if (wanted === '') return { ok: false, hint };
+  const found = measures.find((m) => m.number.toLowerCase() === wanted);
+  return found ? { ok: true, index: found.index } : { ok: false, hint };
+}
+
+export interface PageHeader {
+  /** «Такт» или «Такты». */
+  caption: string;
+  /** «5» или «5–6». */
+  value: string;
+  /** «Такт 5» или «Такты 5–6». */
+  label: string;
+  /** Размер первого видимого такта: при смене размера внутри страницы показываем его. */
+  timeSig: TimeSignature;
+}
+
+/** Подписи шапки экрана для видимых тактов. */
+export function headerFor(range: PageRange, measures: readonly MeasureInfo[]): PageHeader | null {
+  const first = measures[range.first];
+  const last = measures[range.last];
+  if (!first || !last) return null;
+  const single = range.first === range.last;
+  const caption = single ? 'Такт' : 'Такты';
+  const value = single ? first.number : `${first.number}–${last.number}`;
+  return { caption, value, label: `${caption} ${value}`, timeSig: first.timeSig };
+}

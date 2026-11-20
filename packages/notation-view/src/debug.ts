@@ -5,11 +5,18 @@
 import type { MeasureInfo } from '@piano/score-core';
 import friendInMe from '../../score-core/fixtures/friend-in-me.musicxml?raw';
 import readingBasic from '../../score-core/fixtures/reading-basic.musicxml?raw';
+import chopin from '../../../services/omr-worker/bench/data/reference/chopin-prelude-e-minor.musicxml?raw';
+import entertainer from '../../../services/omr-worker/bench/data/reference/joplin-entertainer.musicxml?raw';
+import mozart from '../../../services/omr-worker/bench/data/reference/mozart-k545-1.musicxml?raw';
+import { headerFor, pageCount, pageForMeasure, pageRange, repage, type PerScreen } from './paging';
 import type { HostToViewMessage, ViewToHostMessage } from './protocol';
 
 const FIXTURES: Record<string, string> = {
   'reading-basic (2 руки, затакт, 4/4 → 3/4)': readingBasic,
   'friend-in-me (из библиотеки, видна одна рука)': friendInMe,
+  'chopin-prelude-e-minor (эталон)': chopin,
+  'joplin-entertainer (эталон, 92 такта)': entertainer,
+  'mozart-k545-1 (эталон, 73 такта)': mozart,
 };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -17,8 +24,8 @@ const logEl = $('log');
 const infoEl = $('info');
 
 let measures: MeasureInfo[] = [];
-let perScreen: 1 | 2 = 1;
-let first = 0;
+let perScreen: PerScreen = 1;
+let page = 0;
 let ready = false;
 
 function log(line: string) {
@@ -29,31 +36,27 @@ function send(message: HostToViewMessage) {
   window.postMessage(JSON.stringify(message), '*');
 }
 
-function lastVisible() {
-  return Math.min(first + perScreen - 1, measures.length - 1);
-}
-
-function show() {
+/** Как это делает RN: раскладка уходит при смене ширины, масштаба и числа тактов, страница — при листании. */
+function sendLayout() {
   if (!ready || measures.length === 0) return;
   const widthPx = Number($<HTMLInputElement>('width').value);
   $('score').style.width = `${widthPx}px`;
-  send({
-    type: 'render',
-    fromMeasure: first,
-    toMeasure: lastVisible(),
-    widthPx,
-    scale: Number($<HTMLInputElement>('scale').value),
-  });
+  send({ type: 'setLayout', widthPx, scale: Number($<HTMLInputElement>('scale').value), perScreen });
+  send({ type: 'goToPage', page });
 }
 
 function updateInfo() {
-  const a = measures[first];
-  const b = measures[lastVisible()];
-  if (!a || !b) return;
-  const label = first === lastVisible() ? `Такт ${a.number}` : `Такты ${a.number}–${b.number}`;
-  infoEl.textContent = `${label} · размер ${a.timeSig.beats}/${a.timeSig.beatType}`;
-  $<HTMLButtonElement>('prev').disabled = first === 0;
-  $<HTMLButtonElement>('next').disabled = lastVisible() >= measures.length - 1;
+  const header = headerFor(pageRange(page, measures.length, perScreen), measures);
+  if (!header) return;
+  infoEl.textContent = `${header.label} · размер ${header.timeSig.beats}/${header.timeSig.beatType} · стр. ${page + 1}/${pageCount(measures.length, perScreen)}`;
+  $<HTMLButtonElement>('prev').disabled = page === 0;
+  $<HTMLButtonElement>('next').disabled = page >= pageCount(measures.length, perScreen) - 1;
+}
+
+function goTo(next: number) {
+  page = Math.min(Math.max(0, next), pageCount(measures.length, perScreen) - 1);
+  updateInfo();
+  send({ type: 'goToPage', page });
 }
 
 function loadSelected() {
@@ -73,18 +76,26 @@ window.ReactNativeWebView = {
         break;
       case 'loaded': {
         measures = msg.measures;
-        first = Math.min(Math.max(0, startFrom), measures.length - 1);
+        page = pageForMeasure(startFrom, measures.length, perScreen);
         log(`loaded: ${msg.measureCount} тактов; номера: ${msg.measures.map((m) => m.number).join(', ')}`);
         const sizes = msg.measures
           .map((m) => `${m.timeSig.beats}/${m.timeSig.beatType}`)
           .filter((v, i, all) => v !== all[i - 1]);
         log(`размеры: ${sizes.join(' → ')}`);
         updateInfo();
-        show();
+        sendLayout();
         break;
       }
-      case 'rendered':
-        log(`rendered: такты ${msg.fromMeasure}–${msg.toMeasure} за ${msg.renderMs} мс, высота ${msg.heightPx} px`);
+      case 'rendered': {
+        const t = msg.timings;
+        log(
+          `rendered: такты ${msg.fromMeasure}–${msg.toMeasure} за ${msg.renderMs} мс ` +
+            `(раскладка ${t.layoutMs}, svg ${t.svgMs}, dom ${t.domMs}${t.cached ? ', из кэша' : ''}), высота ${msg.heightPx} px`,
+        );
+        break;
+      }
+      case 'position':
+        log(`position: страница ${msg.page + 1}/${msg.pageCount}, такты ${msg.firstMeasure}–${msg.lastMeasure}`);
         break;
       case 'error':
         log(`ОШИБКА: ${msg.message}`);
@@ -114,27 +125,20 @@ if (params.get('per') === '2') {
 }
 $('fixture').addEventListener('change', loadSelected);
 
-function setPer(n: 1 | 2) {
+function setPer(n: PerScreen) {
+  if (measures.length > 0) page = repage(page, perScreen, n, measures.length);
   perScreen = n;
   $('per1').classList.toggle('on', n === 1);
   $('per2').classList.toggle('on', n === 2);
   updateInfo();
-  show();
+  sendLayout();
 }
 $('per1').addEventListener('click', () => setPer(1));
 $('per2').addEventListener('click', () => setPer(2));
-$('prev').addEventListener('click', () => {
-  first = Math.max(0, first - perScreen);
-  updateInfo();
-  show();
-});
-$('next').addEventListener('click', () => {
-  first = Math.min(measures.length - 1, first + perScreen);
-  updateInfo();
-  show();
-});
-$('width').addEventListener('change', show);
-$('scale').addEventListener('change', show);
+$('prev').addEventListener('click', () => goTo(page - 1));
+$('next').addEventListener('click', () => goTo(page + 1));
+$('width').addEventListener('change', sendLayout);
+$('scale').addEventListener('change', sendLayout);
 
 // main.ts подключаем после установки window.ReactNativeWebView — иначе сообщение ready потеряется
 void import('./main');

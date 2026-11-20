@@ -52,26 +52,37 @@ export interface ToolkitLike {
   renderToSVG(page?: number): string;
 }
 
-export interface RenderRequest {
-  /** Индексы MeasureInfo.index с 0, включительно. */
-  fromMeasure: number;
-  toMeasure: number;
+export interface Layout {
   widthPx: number;
+  /** Масштаб Verovio; по умолчанию DEFAULT_SCALE. */
   scale?: number;
 }
 
+export interface RenderRequest extends Layout {
+  /** Индексы MeasureInfo.index с 0, включительно. */
+  fromMeasure: number;
+  toMeasure: number;
+}
+
+export interface RenderTimings {
+  /** select + redoLayout: Verovio раскладывает выбранные такты. */
+  layoutMs: number;
+  /** renderToSVG: построение строки SVG. */
+  svgMs: number;
+}
+
 /**
- * Рисует диапазон тактов одной страницей SVG шириной ровно widthPx.
+ * Параметры страницы под ширину widthPx. Вызывается один раз на раскладку, а не на страницу.
  *
  * Растяжение на ширину: pageWidth = ширинаPx × 100 / scale, breaks 'auto' и
  * minLastJustification 0 (иначе единственная строка не растягивается).
- * Высоту нотоносца задаёт только scale. Индексы measureRange в Verovio с 1.
+ * Высоту нотоносца задаёт только scale.
  */
-export function renderRange(toolkit: ToolkitLike, req: RenderRequest): string {
-  const scale = req.scale ?? DEFAULT_SCALE;
+export function applyLayout(toolkit: ToolkitLike, layout: Layout): void {
+  const scale = layout.scale ?? DEFAULT_SCALE;
   toolkit.setOptions({
     scale,
-    pageWidth: Math.round((req.widthPx * 100) / scale),
+    pageWidth: Math.round((layout.widthPx * 100) / scale),
     pageHeight: 60000,
     adjustPageHeight: true,
     breaks: 'auto',
@@ -80,9 +91,28 @@ export function renderRange(toolkit: ToolkitLike, req: RenderRequest): string {
     footer: 'none',
     svgViewBox: true,
   });
-  if (!toolkit.select({ measureRange: `${req.fromMeasure + 1}-${req.toMeasure + 1}` })) {
-    throw new Error(`Не удалось выбрать такты ${req.fromMeasure}–${req.toMeasure}`);
+}
+
+/** Рисует такты fromMeasure…toMeasure одной страницей SVG; раскладка уже применена (applyLayout). Индексы measureRange в Verovio с 1. */
+export function renderMeasures(
+  toolkit: ToolkitLike,
+  fromMeasure: number,
+  toMeasure: number,
+  now: () => number = () => performance.now(),
+): { svg: string; timings: RenderTimings } {
+  const t0 = now();
+  if (!toolkit.select({ measureRange: `${fromMeasure + 1}-${toMeasure + 1}` })) {
+    throw new Error(`Не удалось выбрать такты ${fromMeasure}–${toMeasure}`);
   }
   toolkit.redoLayout();
-  return toolkit.renderToSVG(1);
+  const t1 = now();
+  const svg = toolkit.renderToSVG(1);
+  const t2 = now();
+  return { svg, timings: { layoutMs: Math.round(t1 - t0), svgMs: Math.round(t2 - t1) } };
+}
+
+/** Раскладка и рисование одним вызовом (тесты, отладка). */
+export function renderRange(toolkit: ToolkitLike, req: RenderRequest): string {
+  applyLayout(toolkit, req);
+  return renderMeasures(toolkit, req.fromMeasure, req.toMeasure).svg;
 }

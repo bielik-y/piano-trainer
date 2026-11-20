@@ -4,6 +4,19 @@
  * См. docs/ARCHITECTURE.md §6.5.
  */
 import type { MeasureInfo, Staff } from '@piano/score-core';
+import type { PerScreen } from './paging';
+
+/** Из чего сложилось время показа страницы (для замеров на телефоне). */
+export interface RenderedTimings {
+  /** Verovio раскладывает такты (select + redoLayout); 0 для страницы из кэша. */
+  layoutMs: number;
+  /** Verovio строит SVG; 0 для страницы из кэша. */
+  svgMs: number;
+  /** Браузер вставляет SVG и считает высоту. */
+  domMs: number;
+  /** Страница была нарисована заранее. */
+  cached: boolean;
+}
 
 export type HighlightState = 'correct' | 'wrong' | 'missed' | 'cursor';
 
@@ -11,11 +24,12 @@ export type HighlightState = 'correct' | 'wrong' | 'missed' | 'cursor';
 export type HostToViewMessage =
   | { type: 'load'; musicXml: string }
   /**
-   * Нарисовать такты fromMeasure…toMeasure (индексы MeasureInfo.index с 0, включительно)
-   * на ширину widthPx. scale — масштаб Verovio (по умолчанию 50: горизонтальный режим).
-   * Временное сообщение дня 1 (docs/NOTES_SCREEN_PLAN.md §6): позже его заменят setLayout/goToPage.
+   * Раскладка нот: ширина виджета, масштаб Verovio (по умолчанию 50) и сколько тактов на странице.
+   * Сбрасывает кэш страниц. Саму страницу рисует следующий goToPage.
    */
-  | { type: 'render'; fromMeasure: number; toMeasure: number; widthPx: number; scale?: number }
+  | { type: 'setLayout'; widthPx: number; scale?: number; perScreen: PerScreen }
+  /** Показать страницу page (с 0) текущей раскладки; ответ — rendered и position. */
+  | { type: 'goToPage'; page: number }
   | { type: 'showRange'; fromMeasure: number; toMeasure: number; staves: Staff[] }
   | { type: 'showAll'; staves: Staff[] }
   | { type: 'highlight'; ids: string[]; state: HighlightState }
@@ -25,8 +39,23 @@ export type HostToViewMessage =
 /** WebView → RN */
 export type ViewToHostMessage =
   | { type: 'ready'; verovioVersion: string }
-  /** measures — номер и размер каждого такта: из них шапка экрана берёт «Такт 5» и «4/4». */
-  | { type: 'loaded'; measureCount: number; measures: MeasureInfo[] }
-  /** heightPx — высота нарисованных нот при ширине widthPx: по ней RN задаёт высоту WebView. */
-  | { type: 'rendered'; fromMeasure: number; toMeasure: number; renderMs: number; heightPx: number }
+  /**
+   * measures — номер и размер каждого такта: из них шапка экрана берёт «Такт 5» и «4/4».
+   * loadMs — сколько Verovio разбирал MusicXML (для замеров на телефоне).
+   */
+  | { type: 'loaded'; measureCount: number; measures: MeasureInfo[]; loadMs: number }
+  /**
+   * Страница показана. heightPx — высота нот при текущей ширине: по ней RN задаёт высоту WebView.
+   * renderMs — сколько заняло показать страницу (из кэша — почти ноль); timings — из чего оно сложилось.
+   */
+  | {
+      type: 'rendered';
+      fromMeasure: number;
+      toMeasure: number;
+      renderMs: number;
+      heightPx: number;
+      timings: RenderedTimings;
+    }
+  /** Какие такты теперь на экране. Шапку RN считает сам, это подтверждение. */
+  | { type: 'position'; page: number; pageCount: number; firstMeasure: number; lastMeasure: number }
   | { type: 'error'; message: string };
