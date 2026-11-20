@@ -45,6 +45,21 @@ export const BackIcon = (p: IconProps) => (
   </Stroke>
 );
 
+export const ChevronLeftIcon = (p: IconProps) => (
+  <Stroke strokeWidth={2} {...p}>
+    <Path d="M15 5l-7 7 7 7" />
+  </Stroke>
+);
+
+/** Настройки: два ползунка. */
+export const SettingsIcon = (p: IconProps) => (
+  <Stroke {...p}>
+    <Path d="M4 8h9M17 8h3M4 16h3M11 16h9" />
+    <Circle cx={15} cy={8} r={2.2} />
+    <Circle cx={9} cy={16} r={2.2} />
+  </Stroke>
+);
+
 export const ChevronRightIcon = (p: IconProps) => (
   <Stroke strokeWidth={2} {...p}>
     <Path d="M9 5l7 7-7 7" />

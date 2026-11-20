@@ -1,28 +1,48 @@
+import type { MeasureInfo } from '@piano/score-core';
+import {
+  headerFor,
+  pageCount,
+  pageForMeasure,
+  pageRange,
+  repage,
+  type PerScreen,
+} from '@piano/notation-view/paging';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BackIcon } from '@/components/icons';
-import { IconButton, InkButton } from '@/components/ui/controls';
+import { InkButton } from '@/components/ui/controls';
 import { Background, Glass } from '@/components/ui/glass';
+import { Sheet } from '@/components/ui/sheet';
+import { SidePanel } from '@/components/ui/side-panel';
 import { requestErrorText } from '@/features/library/errors';
 import { usePieces } from '@/features/library/queries';
+import { NotesHeader } from '@/features/notes/notes-header';
 import { useScoreXml } from '@/features/notes/queries';
+import { SettingsContent } from '@/features/notes/settings-content';
+import { useNotesSettings } from '@/features/notes/settings';
 import type { ViewToHostMessage } from '@/services/notation/bridge';
 import type { NotationBundle } from '@/services/notation/bundle';
 import { NotationView, type NotationViewHandle } from '@/services/notation/notation-view';
 import { colors, fonts } from '@/theme/tokens';
 
-/** Сколько тактов показываем на экране (день 2: фиксированно; настройки появятся позже). */
-const PER_SCREEN = 2;
-
 /** Масштаб Verovio по ширине нот (docs/NOTES_SCREEN_PLAN.md §3): широко — горизонтальный режим. */
 const scaleForWidth = (widthPx: number) => (widthPx >= 600 ? 50 : 34);
 
+/** С этой ширины настройки открываются правой панелью, у́же — шторкой снизу. */
+const WIDE_SCREEN = 600;
+
 type Rendered = Extract<ViewToHostMessage, { type: 'rendered' }>;
 
-/** Экран «Ноты» (режим чтения). Пока заготовка: мост с WebView, такты 1–2 и dev-стрелки. */
+/** Экран «Ноты» (режим чтения): горизонтальное листание по 1–2 такта. */
 export default function NotesScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [attempt, setAttempt] = useState(0);
@@ -32,54 +52,110 @@ export default function NotesScreen() {
 
 function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => void }) {
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
   const pieces = usePieces();
   const piece = pieces.data?.find((p) => p.id === pieceId);
   const score = useScoreXml(pieceId);
+  const { settings, loaded: settingsLoaded, update } = useNotesSettings();
 
   const notation = useRef<NotationViewHandle>(null);
-  const [measureCount, setMeasureCount] = useState<number | null>(null);
-  const [first, setFirst] = useState(0);
+  const [measures, setMeasures] = useState<MeasureInfo[] | null>(null);
+  const [page, setPage] = useState(0);
   const [width, setWidth] = useState(0);
   const [rendered, setRendered] = useState<Rendered | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [bundleMs, setBundleMs] = useState<number | null>(null);
-
-  // Что отправлено в WebView: не повторяем одно и то же (render дорогой).
-  const sent = useRef({ xml: null as string | null, key: '' });
+  const [parseMs, setParseMs] = useState<number | null>(null);
+  // Самая высокая страница при текущей раскладке: WebView не ниже неё, чтобы ноты не обрезались при листании.
+  const [tallest, setTallest] = useState({ key: '', height: 0 });
 
   const xml = score.data;
-  if (xml && sent.current.xml !== xml) {
-    sent.current = { xml, key: '' };
-    notation.current?.post({ type: 'load', musicXml: xml });
-  }
-
-  const last = measureCount === null ? 0 : Math.min(first + PER_SCREEN - 1, measureCount - 1);
   const widthPx = Math.floor(width);
-  if (measureCount !== null && widthPx > 0) {
-    const scale = scaleForWidth(widthPx);
-    const key = `${first}-${last}-${widthPx}-${scale}`;
-    if (sent.current.key !== key) {
-      sent.current.key = key;
-      notation.current?.post({ type: 'render', fromMeasure: first, toMeasure: last, widthPx, scale });
+  const scale = scaleForWidth(widthPx);
+  const { perScreen } = settings;
+  const layoutKey = `${widthPx}-${scale}-${perScreen}`;
+  const layoutKeyNow = useRef(layoutKey);
+  layoutKeyNow.current = layoutKey;
+
+  const count = measures ? pageCount(measures.length, perScreen) : 0;
+  const current = Math.min(page, Math.max(count - 1, 0));
+  const range = measures && count > 0 ? pageRange(current, measures.length, perScreen) : null;
+  const header = range && measures ? headerFor(range, measures) : null;
+
+  // MusicXML → WebView. Эффект идёт после того, как NotationView смонтирован (width > 0), и не теряет сообщение,
+  // даже если ноты уже лежат в кэше запроса: очередь в NotationView держит их до ready.
+  const measured = widthPx > 0;
+  useEffect(() => {
+    if (!xml || !measured) return;
+    notation.current?.post({ type: 'load', musicXml: xml });
+  }, [xml, measured]);
+
+  // Раскладка уходит при смене ширины, масштаба и числа тактов; страница — при листании.
+  const sentLayout = useRef<string | null>(null);
+  useEffect(() => {
+    if (!measures || !settingsLoaded || widthPx <= 0 || count === 0) return;
+    const key = `${layoutKey}-${measures.length}`;
+    if (sentLayout.current !== key) {
+      sentLayout.current = key;
+      notation.current?.post({ type: 'setLayout', widthPx, scale, perScreen });
     }
-  }
+    notation.current?.post({ type: 'goToPage', page: current });
+  }, [measures, settingsLoaded, widthPx, scale, perScreen, layoutKey, count, current]);
 
   const onMessage = (message: ViewToHostMessage) => {
     switch (message.type) {
       case 'loaded':
-        setMeasureCount(message.measureCount);
+        setMeasures(message.measures);
+        setParseMs(message.loadMs);
+        setPage(0);
         break;
-      case 'rendered':
+      case 'rendered': {
         setRendered(message);
+        const key = layoutKeyNow.current;
+        setTallest((t) =>
+          t.key === key
+            ? { key, height: Math.max(t.height, message.heightPx) }
+            : { key, height: message.heightPx },
+        );
         break;
+      }
       case 'error':
         setFailure(message.message);
         break;
     }
   };
 
+  const goPrev = () => setPage(Math.max(0, current - 1));
+  const goNext = () => setPage(Math.min(count - 1, current + 1));
+
+  const changePerScreen = (next: PerScreen) => {
+    if (next === perScreen) return;
+    // Остаёмся на том же первом видимом такте.
+    if (measures) setPage(repage(current, perScreen, next, measures.length));
+    update({ perScreen: next });
+  };
+
+  const goToMeasure = (index: number) => {
+    if (measures) setPage(pageForMeasure(index, measures.length, perScreen));
+    setPanelOpen(false);
+  };
+
   const error = failure ?? (score.error ? requestErrorText(score.error) : null);
   const loading = !error && rendered === null;
+  const stageHeight = tallest.key === layoutKey ? tallest.height : (rendered?.heightPx ?? 1);
+
+  const settingsView = (
+    <SettingsContent
+      measures={measures ?? []}
+      perScreen={perScreen}
+      onPerScreen={changePerScreen}
+      showTitle={settings.showTitle}
+      onShowTitle={(showTitle) => update({ showTitle })}
+      onGoTo={goToMeasure}
+      onClose={() => setPanelOpen(false)}
+    />
+  );
 
   return (
     <View style={{ flex: 1 }}>
@@ -93,21 +169,23 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.topbar}>
-          <IconButton label="Назад" onPress={() => router.back()}>
-            <BackIcon size={20} />
-          </IconButton>
-          <Text style={styles.title} numberOfLines={1}>
-            {piece?.title ?? ''}
-          </Text>
-        </View>
+        <NotesHeader
+          title={settings.showTitle ? (piece?.title ?? '') : null}
+          header={header}
+          canPrev={current > 0}
+          canNext={count > 0 && current < count - 1}
+          onBack={() => router.back()}
+          onPrev={goPrev}
+          onNext={goNext}
+          onSettings={() => setPanelOpen(true)}
+        />
 
         <Glass radius={28} style={{ marginTop: 16 }} contentStyle={{ padding: 12 }}>
           <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={styles.stage}>
             {width > 0 ? (
               <NotationView
                 ref={notation}
-                style={{ height: rendered?.heightPx ?? 1, width: widthPx }}
+                style={{ height: stageHeight, width: widthPx }}
                 onMessage={onMessage}
                 onFailure={setFailure}
                 onBundleLoaded={(b: NotationBundle) => setBundleMs(b.loadMs)}
@@ -130,64 +208,30 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
         ) : null}
 
         {__DEV__ ? (
-          <DevBar
-            first={first}
-            last={last}
-            count={measureCount}
-            renderMs={rendered?.renderMs ?? null}
-            bundleMs={bundleMs}
-            onPrev={() => setFirst((f) => Math.max(0, f - PER_SCREEN))}
-            onNext={() =>
-              setFirst((f) =>
-                measureCount === null ? f : Math.min(f + PER_SCREEN, measureCount - 1),
-              )
-            }
-          />
+          <Text style={styles.devText}>
+            {rendered
+              ? `страница ${current + 1}/${count} · показ ${rendered.renderMs} мс ` +
+                `(раскладка ${rendered.timings.layoutMs}, svg ${rendered.timings.svgMs}, dom ${rendered.timings.domMs}` +
+                `${rendered.timings.cached ? ', из кэша' : ''}) · разбор XML ${parseMs ?? '—'} мс · бандл ${bundleMs ?? '—'} мс`
+              : `бандл ${bundleMs ?? '—'} мс`}
+          </Text>
         ) : null}
       </ScrollView>
-    </View>
-  );
-}
 
-/** Временная панель проверки моста и скорости. Уйдёт в день 3 вместе с настоящими стрелками. */
-function DevBar({
-  first,
-  last,
-  count,
-  renderMs,
-  bundleMs,
-  onPrev,
-  onNext,
-}: {
-  first: number;
-  last: number;
-  count: number | null;
-  renderMs: number | null;
-  bundleMs: number | null;
-  onPrev: () => void;
-  onNext: () => void;
-}) {
-  return (
-    <View style={styles.dev}>
-      <Text style={styles.devText}>
-        {`Такты ${first + 1}–${last + 1} из ${count ?? '?'} · рендер ${renderMs ?? '—'} мс · бандл ${bundleMs ?? '—'} мс`}
-      </Text>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <InkButton label="‹ Назад" tone="plain" onPress={onPrev} disabled={first === 0} />
-        <InkButton
-          label="Вперёд ›"
-          tone="plain"
-          onPress={onNext}
-          disabled={count === null || last >= count - 1}
-        />
-      </View>
+      {window.width >= WIDE_SCREEN ? (
+        <SidePanel open={panelOpen} onClose={() => setPanelOpen(false)} label="Настройки">
+          {settingsView}
+        </SidePanel>
+      ) : (
+        <Sheet open={panelOpen} onClose={() => setPanelOpen(false)} label="Настройки">
+          {settingsView}
+        </Sheet>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  topbar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { flex: 1, fontFamily: fonts.extrabold, fontSize: 17, color: colors.ink },
   stage: { minHeight: 120, justifyContent: 'center' },
   overlay: {
     ...StyleSheet.absoluteFill,
@@ -206,6 +250,5 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(229,57,76,0.25)',
   },
   errorText: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.ink },
-  dev: { marginTop: 16, gap: 10 },
-  devText: { fontFamily: fonts.medium, fontSize: 12, color: colors.ink2 },
+  devText: { marginTop: 16, fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, color: colors.ink2 },
 });
