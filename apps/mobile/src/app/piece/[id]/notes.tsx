@@ -176,7 +176,17 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
 
   const error = failure ?? (score.error ? requestErrorText(score.error) : null);
   const loading = !error && rendered === null;
-  const stageHeight = tallest.key === layoutKey ? tallest.height : (rendered?.heightPx ?? 1);
+  // Вертикально WebView занимает остаток высоты экрана; считаем его числом, а не через flex: нулевая высота
+  // у WKWebView останавливает отрисовку. Вычитаем шапку (52), отступы карточки и экрана, строку замеров в dev.
+  const verticalHeight = Math.max(
+    200,
+    window.height - (insets.top + 8) - 52 - 16 - 24 - (insets.bottom + 16) - (__DEV__ ? 40 : 0) - (error ? 120 : 0),
+  );
+  const stageHeight = vertical
+    ? verticalHeight
+    : tallest.key === layoutKey
+      ? tallest.height
+      : (rendered?.heightPx ?? 1);
 
   const settingsView = (
     <SettingsContent
@@ -212,13 +222,13 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   );
 
   const card = (
-    <Glass radius={28} fill={vertical} style={{ marginTop: 16 }} contentStyle={{ padding: 12 }}>
-      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={vertical ? styles.stageFill : styles.stage}>
+    <Glass radius={28} style={{ marginTop: 16 }} contentStyle={{ padding: 12 }}>
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={styles.stage}>
         {width > 0 ? (
           <NotationView
             ref={notation}
             scroll={vertical}
-            style={vertical ? { flex: 1, width: widthPx } : { height: stageHeight, width: widthPx }}
+            style={{ height: stageHeight, width: widthPx }}
             onMessage={onMessage}
             onFailure={setFailure}
             onBundleLoaded={(b: NotationBundle) => setBundleMs(b.loadMs)}
@@ -254,33 +264,21 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   return (
     <View style={{ flex: 1 }}>
       <Background />
-      {vertical ? (
-        // Вертикально ноты прокручивает сам WebView, поэтому экран не прокручивается: карточка занимает остаток высоты.
-        <View
-          style={[
-            { flex: 1, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 },
-            sidePadding,
-          ]}
-        >
-          {header}
-          {card}
-          {errorBox}
-          {devLine}
-        </View>
-      ) : (
-        <ScrollView
-          contentContainerStyle={[
-            { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 32 },
-            sidePadding,
-          ]}
-          showsVerticalScrollIndicator={false}
-        >
-          {header}
-          {card}
-          {errorBox}
-          {devLine}
-        </ScrollView>
-      )}
+      {/* Одно и то же дерево в обоих режимах: иначе смена режима пересоздаёт WebView и он остаётся без нот.
+          Вертикально ноты прокручивает сам WebView, поэтому экран не прокручивается. */}
+      <ScrollView
+        scrollEnabled={!vertical}
+        contentContainerStyle={[
+          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + (vertical ? 16 : 32) },
+          sidePadding,
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {header}
+        {card}
+        {errorBox}
+        {devLine}
+      </ScrollView>
 
       {blocked ? (
         <RotateNotice wanted={orientation} onBack={() => router.back()} onSettings={() => setPanelOpen(true)} />
