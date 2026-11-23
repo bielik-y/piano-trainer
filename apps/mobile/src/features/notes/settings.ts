@@ -1,17 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { PerScreen } from '@piano/notation-view/paging';
+import type { Orientation, PerScreen } from '@piano/notation-view/paging';
 
 /** Настройки экрана «Ноты». Общие для всех пьес (docs/NOTES_SCREEN_PLAN.md §5). */
 export type NotesSettings = {
   /** Тактов на экране: 1 или 2 (1,5 появится позже). */
   perScreen: PerScreen;
+  /** Горизонтально — страницы со стрелками, вертикально — лента строк «как PDF». */
+  orientation: Orientation;
   /** Показывать название пьесы в шапке. */
   showTitle: boolean;
 };
 
-export const DEFAULT_SETTINGS: NotesSettings = { perScreen: 2, showTitle: true };
+export const DEFAULT_SETTINGS: NotesSettings = { perScreen: 2, orientation: 'horizontal', showTitle: true };
 
 const STORAGE_KEY = 'notes-settings';
 
@@ -21,9 +23,10 @@ export function parseSettings(raw: string | null): NotesSettings {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== 'object' || value === null) return DEFAULT_SETTINGS;
-    const { perScreen, showTitle } = value as Record<string, unknown>;
+    const { perScreen, orientation, showTitle } = value as Record<string, unknown>;
     return {
       perScreen: perScreen === 1 || perScreen === 2 ? perScreen : DEFAULT_SETTINGS.perScreen,
+      orientation: orientation === 'horizontal' || orientation === 'vertical' ? orientation : DEFAULT_SETTINGS.orientation,
       showTitle: typeof showTitle === 'boolean' ? showTitle : DEFAULT_SETTINGS.showTitle,
     };
   } catch {

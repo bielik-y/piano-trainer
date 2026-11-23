@@ -11,6 +11,8 @@ type Props = {
   header: PageHeader | null;
   canPrev: boolean;
   canNext: boolean;
+  /** Стрелки листания; в вертикальном режиме их нет, ноты прокручиваются. */
+  arrows?: boolean;
   onBack: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -22,7 +24,7 @@ type Props = {
  * по центру стеклянная пилюля со стрелками, номером такта и размером, справа настройки.
  * Номер и размер показываются всегда.
  */
-export function NotesHeader({ title, header, canPrev, canNext, onBack, onPrev, onNext, onSettings }: Props) {
+export function NotesHeader({ title, header, canPrev, canNext, arrows = true, onBack, onPrev, onNext, onSettings }: Props) {
   return (
     <View style={styles.bar}>
       <View style={[styles.side, { justifyContent: 'flex-start' }]}>
@@ -37,9 +39,13 @@ export function NotesHeader({ title, header, canPrev, canNext, onBack, onPrev, o
       </View>
 
       <Glass radius={999} contentStyle={styles.pill}>
-        <Arrow label="Назад на страницу" disabled={!canPrev} onPress={onPrev}>
-          <ChevronLeftIcon size={20} />
-        </Arrow>
+        {arrows ? (
+          <Arrow label="Назад на страницу" disabled={!canPrev} onPress={onPrev}>
+            <ChevronLeftIcon size={20} />
+          </Arrow>
+        ) : (
+          <View style={styles.gap} />
+        )}
         <View style={styles.measure} accessibilityLabel={header ? `${header.label}, размер ${header.timeSig.beats} на ${header.timeSig.beatType}` : undefined}>
           <Text style={styles.caption}>{header?.caption ?? 'Такт'}</Text>
           <Text style={styles.number}>{header?.value ?? '—'}</Text>
@@ -49,9 +55,13 @@ export function NotesHeader({ title, header, canPrev, canNext, onBack, onPrev, o
           <View style={styles.sigLine} />
           <Text style={styles.sigDigit}>{header?.timeSig.beatType ?? '–'}</Text>
         </View>
-        <Arrow label="Вперёд на страницу" disabled={!canNext} onPress={onNext}>
-          <ChevronRightIcon size={20} />
-        </Arrow>
+        {arrows ? (
+          <Arrow label="Вперёд на страницу" disabled={!canNext} onPress={onNext}>
+            <ChevronRightIcon size={20} />
+          </Arrow>
+        ) : (
+          <View style={styles.gap} />
+        )}
       </Glass>
 
       <View style={[styles.side, { justifyContent: 'flex-end' }]}>
@@ -95,6 +105,7 @@ const styles = StyleSheet.create({
   side: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { flex: 1, fontFamily: fonts.extrabold, fontSize: 17, color: colors.ink },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, height: 52 },
+  gap: { width: 8 },
   arrow: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   measure: { alignItems: 'center', minWidth: 64 },
   caption: {

@@ -1,5 +1,5 @@
 import type { MeasureInfo } from '@piano/score-core';
-import { resolveMeasureInput, type PerScreen } from '@piano/notation-view/paging';
+import { resolveMeasureInput, type Orientation, type PerScreen } from '@piano/notation-view/paging';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
@@ -11,6 +11,8 @@ type Props = {
   measures: readonly MeasureInfo[];
   perScreen: PerScreen;
   onPerScreen: (value: PerScreen) => void;
+  orientation: Orientation;
+  onOrientation: (value: Orientation) => void;
   showTitle: boolean;
   onShowTitle: (value: boolean) => void;
   /** Перейти к такту (индекс с 0); панель после этого закрывает экран. */
@@ -23,6 +25,8 @@ export function SettingsContent({
   measures,
   perScreen,
   onPerScreen,
+  orientation,
+  onOrientation,
   showTitle,
   onShowTitle,
   onGoTo,
@@ -84,7 +88,18 @@ export function SettingsContent({
         <Chip label="2" on={perScreen === 2} onPress={() => onPerScreen(2)} />
       </View>
       <Text style={styles.note}>
-        Стрелка ‹ › сдвигает ноты на {perScreen === 1 ? '1 такт' : '2 такта'}.
+        {orientation === 'vertical'
+          ? `В каждой строке ${perScreen === 1 ? '1 такт' : '2 такта'}.`
+          : `Стрелка ‹ › сдвигает ноты на ${perScreen === 1 ? '1 такт' : '2 такта'}.`}
+      </Text>
+
+      <Text style={styles.label}>Ориентация</Text>
+      <View style={styles.row}>
+        <Chip label="Горизонтально" on={orientation === 'horizontal'} onPress={() => onOrientation('horizontal')} />
+        <Chip label="Вертикально" on={orientation === 'vertical'} onPress={() => onOrientation('vertical')} />
+      </View>
+      <Text style={styles.note}>
+        Ноты показываются только в выбранной ориентации: если телефон повёрнут иначе, появится подсказка.
       </Text>
 
       <View style={[styles.row, styles.switchRow]}>

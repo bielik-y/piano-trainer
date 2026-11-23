@@ -18,6 +18,8 @@ type Props = {
   onFailure: (reason: string) => void;
   /** Подготовка файла бандла закончена: сколько она заняла. */
   onBundleLoaded?: (bundle: NotationBundle) => void;
+  /** Пальцем можно прокручивать содержимое WebView (вертикальный режим). */
+  scroll?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -25,7 +27,7 @@ type Props = {
  * WebView с бандлом Verovio и типизированным мостом (packages/notation-view/src/protocol.ts).
  * Только рисует; решения (какие такты показать, что в шапке) принимает экран.
  */
-export function NotationView({ ref, onMessage, onFailure, onBundleLoaded, style }: Props) {
+export function NotationView({ ref, onMessage, onFailure, onBundleLoaded, scroll = false, style }: Props) {
   // WebView<unknown>: у типов библиотеки параметр по умолчанию undefined, и пропсы превращаются в never.
   const webview = useRef<WebView<unknown>>(null);
   const ready = useRef(false);
@@ -88,7 +90,7 @@ export function NotationView({ ref, onMessage, onFailure, onBundleLoaded, style 
       allowFileAccess
       allowingReadAccessToURL={bundle.readAccessDir}
       javaScriptEnabled
-      scrollEnabled={false}
+      scrollEnabled={scroll}
       bounces={false}
       overScrollMode="never"
       showsHorizontalScrollIndicator={false}

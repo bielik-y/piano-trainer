@@ -11,6 +11,8 @@ type GlassProps = {
   from?: number;
   to?: number;
   blur?: number;
+  /** Растянуть карточку на всю высоту родителя (контент получает flex: 1). */
+  fill?: boolean;
   shadow?: keyof typeof shadows | null;
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
@@ -23,14 +25,15 @@ export function Glass({
   from = 0.82,
   to = 0.5,
   blur = 24,
+  fill = false,
   shadow = 'card',
   style,
   contentStyle,
   children,
 }: GlassProps) {
   return (
-    <View style={[{ borderRadius: radius }, shadow && shadows[shadow], style]}>
-      <View style={[styles.clip, { borderRadius: radius }]}>
+    <View style={[{ borderRadius: radius }, shadow && shadows[shadow], fill && { flex: 1 }, style]}>
+      <View style={[styles.clip, { borderRadius: radius }, fill && { flex: 1 }]}>
         <BlurView intensity={blur * 2} tint="light" style={StyleSheet.absoluteFill} />
         <LinearGradient
           colors={[`rgba(255,255,255,${from})`, `rgba(255,255,255,${to})`]}
@@ -38,7 +41,7 @@ export function Glass({
           end={{ x: 0.8, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
-        <View style={contentStyle}>{children}</View>
+        <View style={[fill && { flex: 1 }, contentStyle]}>{children}</View>
       </View>
     </View>
   );
