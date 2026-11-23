@@ -4,7 +4,7 @@
  * См. docs/ARCHITECTURE.md §6.5.
  */
 import type { MeasureInfo, Staff } from '@piano/score-core';
-import type { PerScreen } from './paging';
+import type { Orientation, PerScreen } from './paging';
 
 /** Из чего сложилось время показа страницы (для замеров на телефоне). */
 export interface RenderedTimings {
@@ -24,11 +24,16 @@ export type HighlightState = 'correct' | 'wrong' | 'missed' | 'cursor';
 export type HostToViewMessage =
   | { type: 'load'; musicXml: string }
   /**
-   * Раскладка нот: ширина виджета, масштаб Verovio (по умолчанию 50) и сколько тактов на странице.
-   * Сбрасывает кэш страниц. Саму страницу рисует следующий goToPage.
+   * Раскладка нот: ширина виджета, масштаб Verovio (по умолчанию 50), сколько тактов на странице (строке)
+   * и режим. horizontal — по одной странице, WebView по высоте ровно с нотами; vertical — колонка строк,
+   * WebView занимает отведённую высоту и прокручивается сам. Сбрасывает кэш и колонку.
+   * Саму страницу рисует следующий goToPage.
    */
-  | { type: 'setLayout'; widthPx: number; scale?: number; perScreen: PerScreen }
-  /** Показать страницу page (с 0) текущей раскладки; ответ — rendered и position. */
+  | { type: 'setLayout'; widthPx: number; scale?: number; perScreen: PerScreen; orientation?: Orientation }
+  /**
+   * Показать страницу page (с 0) текущей раскладки; ответ — rendered и position.
+   * В вертикальном режиме страница — строка колонки: прокручивает её к верху экрана.
+   */
   | { type: 'goToPage'; page: number }
   | { type: 'showRange'; fromMeasure: number; toMeasure: number; staves: Staff[] }
   | { type: 'showAll'; staves: Staff[] }
@@ -56,6 +61,9 @@ export type ViewToHostMessage =
       heightPx: number;
       timings: RenderedTimings;
     }
-  /** Какие такты теперь на экране. Шапку RN считает сам, это подтверждение. */
+  /**
+   * Какие такты теперь на экране. В горизонтальном режиме это подтверждение, в вертикальном — главный источник:
+   * пользователь прокручивает сам, page — верхняя видимая строка.
+   */
   | { type: 'position'; page: number; pageCount: number; firstMeasure: number; lastMeasure: number }
   | { type: 'error'; message: string };

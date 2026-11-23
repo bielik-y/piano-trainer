@@ -21,6 +21,10 @@
       #score { max-width: 100%; color: #0b1220; font-family: Manrope, system-ui, sans-serif; }
       #score.page-in { animation: page-in 150ms ease-out; }
       @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+      /* своя компенсация прокрутки в main.ts; встроенная в Chrome удвоила бы её */
+      html, body, #score { overflow-anchor: none; }
+      html[data-mode='vertical'] #score { padding-bottom: calc(100vh - 120px); }
+      .line { overflow: hidden; }
       #score svg { display: block; width: 100%; height: auto; overflow: visible; }
       #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
     </style>
@@ -31,6 +35,7 @@
       <select id="fixture"></select>
       <button id="per1" class="on">1 такт</button>
       <button id="per2">2 такта</button>
+      <button id="orient">вертикально</button>
       <button id="prev">‹</button>
       <button id="next">›</button>
       <label>ширина, px <input id="width" type="number" value="732" min="200" max="926" step="10" /></label>

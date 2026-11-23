@@ -8,7 +8,15 @@ import readingBasic from '../../score-core/fixtures/reading-basic.musicxml?raw';
 import chopin from '../../../services/omr-worker/bench/data/reference/chopin-prelude-e-minor.musicxml?raw';
 import entertainer from '../../../services/omr-worker/bench/data/reference/joplin-entertainer.musicxml?raw';
 import mozart from '../../../services/omr-worker/bench/data/reference/mozart-k545-1.musicxml?raw';
-import { headerFor, pageCount, pageForMeasure, pageRange, repage, type PerScreen } from './paging';
+import {
+  headerFor,
+  pageCount,
+  pageForMeasure,
+  pageRange,
+  repage,
+  type Orientation,
+  type PerScreen,
+} from './paging';
 import type { HostToViewMessage, ViewToHostMessage } from './protocol';
 
 const FIXTURES: Record<string, string> = {
@@ -25,6 +33,7 @@ const infoEl = $('info');
 
 let measures: MeasureInfo[] = [];
 let perScreen: PerScreen = 1;
+let orientation: Orientation = 'horizontal';
 let page = 0;
 let ready = false;
 
@@ -41,7 +50,7 @@ function sendLayout() {
   if (!ready || measures.length === 0) return;
   const widthPx = Number($<HTMLInputElement>('width').value);
   $('score').style.width = `${widthPx}px`;
-  send({ type: 'setLayout', widthPx, scale: Number($<HTMLInputElement>('scale').value), perScreen });
+  send({ type: 'setLayout', widthPx, scale: Number($<HTMLInputElement>('scale').value), perScreen, orientation });
   send({ type: 'goToPage', page });
 }
 
@@ -95,6 +104,8 @@ window.ReactNativeWebView = {
         break;
       }
       case 'position':
+        page = msg.page;
+        updateInfo();
         log(`position: страница ${msg.page + 1}/${msg.pageCount}, такты ${msg.firstMeasure}–${msg.lastMeasure}`);
         break;
       case 'error':
@@ -118,6 +129,11 @@ if (startFixture) $<HTMLSelectElement>('fixture').value = startFixture;
 if (params.get('w')) $<HTMLInputElement>('width').value = params.get('w')!;
 if (params.get('scale')) $<HTMLInputElement>('scale').value = params.get('scale')!;
 const startFrom = Number(params.get('from') ?? 0);
+if (params.get('o') === 'vertical') {
+  orientation = 'vertical';
+  document.documentElement.dataset.mode = 'vertical';
+  $('orient').classList.add('on');
+}
 if (params.get('per') === '2') {
   perScreen = 2;
   $('per1').classList.remove('on');
@@ -142,3 +158,10 @@ $('scale').addEventListener('change', sendLayout);
 
 // main.ts подключаем после установки window.ReactNativeWebView — иначе сообщение ready потеряется
 void import('./main');
+
+$('orient').addEventListener('click', () => {
+  orientation = orientation === 'vertical' ? 'horizontal' : 'vertical';
+  document.documentElement.dataset.mode = orientation;
+  $('orient').classList.toggle('on', orientation === 'vertical');
+  sendLayout();
+});

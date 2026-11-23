@@ -7,6 +7,29 @@ import type { MeasureInfo, TimeSignature } from '@piano/score-core';
 
 export type PerScreen = 1 | 2;
 
+/** Как показываем ноты: горизонтально — страницы, вертикально — колонка строк («как PDF»). */
+export type Orientation = 'horizontal' | 'vertical';
+
+/**
+ * Масштаб Verovio (docs/NOTES_SCREEN_PLAN.md §3): горизонтально на широком экране 50,
+ * вертикально на телефоне 34 для 1 такта в строке и 26 для 2 (при 30 часть пар не помещается в строку).
+ * На узком экране горизонтальный режим тоже 34: он нужен только пока плашка поворота не закрыла ноты.
+ */
+export function scaleFor(orientation: Orientation, perScreen: PerScreen, widthPx: number): number {
+  if (orientation === 'vertical') return perScreen === 1 ? 34 : 26;
+  return widthPx >= 600 ? 50 : 34;
+}
+
+/** Ориентация экрана устройства по размерам окна. Квадрат считаем вертикальной. */
+export function deviceOrientation(width: number, height: number): Orientation {
+  return width > height ? 'horizontal' : 'vertical';
+}
+
+/** Плашка «Поверните телефон»: выбран режим, а устройство держат иначе. */
+export function needsRotation(chosen: Orientation, width: number, height: number): boolean {
+  return chosen !== deviceOrientation(width, height);
+}
+
 export interface PageRange {
   first: number;
   last: number;

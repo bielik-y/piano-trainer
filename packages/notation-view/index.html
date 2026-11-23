@@ -13,6 +13,11 @@
       /* Смена страницы: короткое проявление (сдвиг и «Уменьшение движения» — день 5) */
       #score.page-in { animation: page-in 150ms ease-out; }
       @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+      /* Вертикальный режим: колонка строк, документ прокручивается; внизу запас в экран, чтобы любая строка, и последняя тоже, доходила до верха */
+      /* своя компенсация прокрутки в main.ts; встроенная в Chrome удвоила бы её */
+      html, body, #score { overflow-anchor: none; }
+      html[data-mode='vertical'] #score { padding-bottom: calc(100vh - 120px); }
+      .line { overflow: hidden; }
       #score svg { display: block; width: 100%; height: auto; overflow: visible; }
       #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
       .note-correct { fill: #2e9d4f; }

@@ -2,12 +2,15 @@ import { readMeasures, type MeasureInfo } from '@piano/score-core';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  deviceOrientation,
   headerFor,
+  needsRotation,
   pageCount,
   pageForMeasure,
   pageRange,
   repage,
   resolveMeasureInput,
+  scaleFor,
 } from './paging';
 
 const fixture = (name: string) =>
@@ -136,5 +139,27 @@ describe('headerFor', () => {
 
   it('вне пьесы шапки нет', () => {
     expect(headerFor({ first: 20, last: 21 }, basic)).toBeNull();
+  });
+});
+
+describe('ориентация', () => {
+  it('масштаб: горизонтально 50 на широком экране, вертикально 34 и 26', () => {
+    expect(scaleFor('horizontal', 2, 732)).toBe(50);
+    expect(scaleFor('horizontal', 1, 334)).toBe(34);
+    expect(scaleFor('vertical', 1, 334)).toBe(34);
+    expect(scaleFor('vertical', 2, 334)).toBe(26);
+  });
+
+  it('ориентация устройства по размерам окна, квадрат — вертикально', () => {
+    expect(deviceOrientation(844, 390)).toBe('horizontal');
+    expect(deviceOrientation(390, 844)).toBe('vertical');
+    expect(deviceOrientation(500, 500)).toBe('vertical');
+  });
+
+  it('плашка нужна, когда устройство держат не так, как выбрано', () => {
+    expect(needsRotation('horizontal', 390, 844)).toBe(true);
+    expect(needsRotation('horizontal', 844, 390)).toBe(false);
+    expect(needsRotation('vertical', 844, 390)).toBe(true);
+    expect(needsRotation('vertical', 390, 844)).toBe(false);
   });
 });
