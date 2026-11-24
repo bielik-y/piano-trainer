@@ -209,7 +209,11 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
     if (measures && (nextMode === 'pages' || nextMode === 'column')) {
       setPage(pageForMeasure(first, measures.length, effectivePerScreen(next.density ?? density)));
     }
-    update(next);
+    update({
+      ...(next.density !== undefined ? { perScreen: next.density } : {}),
+      ...(next.orientation !== undefined ? { orientation: next.orientation } : {}),
+      ...(next.flip !== undefined ? { flip: next.flip } : {}),
+    });
   };
 
   const error = failure ?? (score.error ? requestErrorText(score.error) : null);
