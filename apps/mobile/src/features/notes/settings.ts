@@ -1,19 +1,21 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { Orientation, PerScreen } from '@piano/notation-view/paging';
+import type { Density, Flip, Orientation } from '@piano/notation-view/paging';
 
 /** Настройки экрана «Ноты». Общие для всех пьес (docs/NOTES_SCREEN_PLAN.md §5). */
 export type NotesSettings = {
-  /** Тактов на экране: 1 или 2 (1,5 появится позже). */
-  perScreen: PerScreen;
+  /** Тактов на экране: 1, 1,5 или 2. 1,5 бывает только горизонтально. */
+  perScreen: Density;
   /** Горизонтально — страницы со стрелками, вертикально — лента строк «как PDF». */
   orientation: Orientation;
+  /** Листание горизонтально: стрелки или лента. */
+  flip: Flip;
   /** Показывать название пьесы в шапке. */
   showTitle: boolean;
 };
 
-export const DEFAULT_SETTINGS: NotesSettings = { perScreen: 2, orientation: 'horizontal', showTitle: true };
+export const DEFAULT_SETTINGS: NotesSettings = { perScreen: 2, orientation: 'horizontal', flip: 'pages', showTitle: true };
 
 const STORAGE_KEY = 'notes-settings';
 
@@ -23,10 +25,11 @@ export function parseSettings(raw: string | null): NotesSettings {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== 'object' || value === null) return DEFAULT_SETTINGS;
-    const { perScreen, orientation, showTitle } = value as Record<string, unknown>;
+    const { perScreen, orientation, flip, showTitle } = value as Record<string, unknown>;
     return {
-      perScreen: perScreen === 1 || perScreen === 2 ? perScreen : DEFAULT_SETTINGS.perScreen,
+      perScreen: perScreen === 1 || perScreen === 1.5 || perScreen === 2 ? perScreen : DEFAULT_SETTINGS.perScreen,
       orientation: orientation === 'horizontal' || orientation === 'vertical' ? orientation : DEFAULT_SETTINGS.orientation,
+      flip: flip === 'pages' || flip === 'ribbon' ? flip : DEFAULT_SETTINGS.flip,
       showTitle: typeof showTitle === 'boolean' ? showTitle : DEFAULT_SETTINGS.showTitle,
     };
   } catch {

@@ -159,13 +159,24 @@ export function IconButton({
 }
 
 /** Чип выбора: выбранный — чёрная пилюля. */
-export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+export function Chip({
+  label,
+  on,
+  onPress,
+  disabled = false,
+}: {
+  label: string;
+  on: boolean;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
   return (
     <Press
       accessibilityRole="button"
-      accessibilityState={{ selected: on }}
+      accessibilityState={{ selected: on, disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={[styles.chip, on && styles.chipOn]}
+      style={[styles.chip, on && styles.chipOn, disabled && { opacity: 0.4 }]}
     >
       <Text style={[styles.chipText, on && { color: '#fff' }]}>{label}</Text>
     </Press>

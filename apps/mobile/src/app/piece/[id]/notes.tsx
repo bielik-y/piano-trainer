@@ -1,14 +1,16 @@
 import type { MeasureInfo } from '@piano/score-core';
 import {
+  effectivePerScreen,
   headerFor,
+  needsRotation,
   pageCount,
   pageForMeasure,
   pageRange,
-  repage,
-  needsRotation,
   scaleFor,
+  viewModeFor,
+  type Density,
+  type Flip,
   type Orientation,
-  type PerScreen,
 } from '@piano/notation-view/paging';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +22,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { InkButton } from '@/components/ui/controls';
@@ -42,6 +45,7 @@ import { colors, fonts } from '@/theme/tokens';
 const WIDE_SCREEN = 600;
 
 type Rendered = Extract<ViewToHostMessage, { type: 'rendered' }>;
+type Position = Extract<ViewToHostMessage, { type: 'position' }>;
 
 /** Экран «Ноты» (режим чтения): горизонтально — листание по 1–2 такта, вертикально — лента строк. */
 export default function NotesScreen() {
@@ -73,20 +77,36 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
 
   const xml = score.data;
   const widthPx = Math.floor(width);
-  const { perScreen, orientation } = settings;
+  const { perScreen: density, orientation, flip } = settings;
   const vertical = orientation === 'vertical';
-  const scale = scaleFor(orientation, perScreen, widthPx);
+  const mode = viewModeFor(orientation, density, flip);
+  // pages и column: номера страниц и шапку считает сам экран. window и ribbon: окна и прокрутка зависят от
+  // раскладки внутри WebView, поэтому шапка берётся из его сообщений position.
+  const pagesLike = mode === 'pages' || mode === 'column';
+  const perScreen = effectivePerScreen(density);
+  const scale = scaleFor(orientation, density, widthPx);
+  const reduceMotion = useReducedMotion();
   // Ноты только в выбранной ориентации: иначе поверх них плашка «Поверните телефон».
   const blocked = needsRotation(orientation, window.width, window.height);
-  const layoutKey = `${widthPx}-${scale}-${perScreen}-${orientation}`;
+  const layoutKey = `${widthPx}-${scale}-${density}-${orientation}-${flip}-${reduceMotion ? 1 : 0}`;
   const layoutKeyNow = useRef(layoutKey);
   layoutKeyNow.current = layoutKey;
-  const orientationNow = useRef(orientation);
-  orientationNow.current = orientation;
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
 
-  const count = measures ? pageCount(measures.length, perScreen) : 0;
-  const current = Math.min(page, Math.max(count - 1, 0));
-  const range = measures && count > 0 ? pageRange(current, measures.length, perScreen) : null;
+  const [pos, setPos] = useState<Position | null>(null);
+  const posNow = useRef(pos);
+  posNow.current = pos;
+
+  const count = pagesLike ? (measures ? pageCount(measures.length, perScreen) : 0) : (pos?.pageCount ?? 0);
+  const current =
+    mode === 'window' ? (pos?.page ?? 0) : mode === 'ribbon' ? 0 : Math.min(page, Math.max(count - 1, 0));
+  const range =
+    pagesLike && measures && count > 0
+      ? pageRange(current, measures.length, perScreen)
+      : !pagesLike && pos
+        ? { first: pos.firstMeasure, last: pos.lastMeasure }
+        : null;
   const headerInfo = range && measures ? headerFor(range, measures) : null;
 
   // MusicXML → WebView. Эффект идёт после того, как NotationView смонтирован (width > 0), и не теряет сообщение,
@@ -97,27 +117,48 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
     notation.current?.post({ type: 'load', musicXml: xml });
   }, [xml, measured]);
 
-  // Страницу (в вертикальном режиме — строку) шлём только когда её выбрал сам экран: стрелки, «Перейти к такту», смена
-  // раскладки. Прокрутку пальцем ведёт WebView и сообщает position; обратно её отправлять нельзя — ноты дёрнутся.
+  // Куда идти, шлём только когда выбрал сам экран: стрелки, «Перейти к такту», смена раскладки. Прокрутку пальцем
+  // (колонка строк, лента) ведёт WebView и сообщает position; обратно её отправлять нельзя — ноты дёрнутся.
   const [jump, setJump] = useState(0);
-  const currentNow = useRef(current);
-  currentNow.current = current;
+  const pageNow = useRef(page);
+  pageNow.current = page;
+  /** Такт, к которому нужно перейти (в любом режиме); после отправки сбрасывается. */
+  const anchor = useRef<number | null>(null);
   const navigate = (next: number) => {
     setPage(next);
     setJump((n) => n + 1);
   };
+  const navigateToMeasure = (index: number) => {
+    anchor.current = index;
+    if (measures) setPage(pageForMeasure(index, measures.length, perScreen));
+    setJump((n) => n + 1);
+  };
 
-  // Раскладка уходит при смене ширины, масштаба, числа тактов и режима; пока плашка поворота закрывает ноты, не рисуем.
+  // Раскладка уходит при смене ширины, масштаба, режима и настроек; пока плашка поворота закрывает ноты, не рисуем.
   const sentLayout = useRef<string | null>(null);
   useEffect(() => {
-    if (!measures || !settingsLoaded || widthPx <= 0 || count === 0 || blocked) return;
+    if (!measures || !settingsLoaded || widthPx <= 0 || measures.length === 0 || blocked) return;
     const key = `${layoutKey}-${measures.length}`;
     const send = () => {
       if (sentLayout.current !== key) {
         sentLayout.current = key;
-        notation.current?.post({ type: 'setLayout', widthPx, scale, perScreen, orientation });
+        notation.current?.post({
+          type: 'setLayout',
+          widthPx,
+          scale,
+          perScreen: density,
+          orientation,
+          flip,
+          reduceMotion,
+        });
       }
-      notation.current?.post({ type: 'goToPage', page: currentNow.current });
+      const target = anchor.current;
+      anchor.current = null;
+      if (target !== null || modeNow.current === 'ribbon') {
+        notation.current?.post({ type: 'goToMeasure', index: target ?? posNow.current?.firstMeasure ?? 0 });
+      } else {
+        notation.current?.post({ type: 'goToPage', page: pageNow.current });
+      }
     };
     if (sentLayout.current === key) {
       send();
@@ -126,7 +167,7 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
     // Поворот телефона даёт две смены ширины подряд: ждём, чтобы Verovio не раскладывал дважды.
     const timer = setTimeout(send, 80);
     return () => clearTimeout(timer);
-  }, [measures, settingsLoaded, widthPx, scale, perScreen, orientation, layoutKey, count, blocked, jump]);
+  }, [measures, settingsLoaded, widthPx, scale, density, orientation, flip, reduceMotion, layoutKey, blocked, jump]);
 
   const onMessage = (message: ViewToHostMessage) => {
     switch (message.type) {
@@ -134,10 +175,12 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
         setMeasures(message.measures);
         setParseMs(message.loadMs);
         setPage(0);
+        setPos(null);
         break;
       case 'position':
-        // В вертикальном режиме страницей управляет прокрутка в WebView.
-        if (orientationNow.current === 'vertical') setPage(message.page);
+        setPos(message);
+        // Колонка и окна двигаются без нас (прокрутка, зажатие у края): подтягиваем страницу.
+        if (modeNow.current === 'column' || modeNow.current === 'window') setPage(message.page);
         break;
       case 'rendered': {
         setRendered(message);
@@ -158,20 +201,15 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   const goPrev = () => navigate(Math.max(0, current - 1));
   const goNext = () => navigate(Math.min(count - 1, current + 1));
 
-  const changePerScreen = (next: PerScreen) => {
-    if (next === perScreen) return;
-    // Остаёмся на том же первом видимом такте.
-    if (measures) setPage(repage(current, perScreen, next, measures.length));
-    update({ perScreen: next });
-  };
-
-  const changeOrientation = (next: Orientation) => {
-    if (next !== orientation) update({ orientation: next });
-  };
-
-  const goToMeasure = (index: number) => {
-    if (measures) navigate(pageForMeasure(index, measures.length, perScreen));
-    setPanelOpen(false);
+  /** Смена раскладки: остаёмся на том же первом видимом такте, в какой бы режим ни перешли. */
+  const keepPlace = (next: { density?: Density; orientation?: Orientation; flip?: Flip }) => {
+    const first = range?.first ?? 0;
+    const nextMode = viewModeFor(next.orientation ?? orientation, next.density ?? density, next.flip ?? flip);
+    anchor.current = first;
+    if (measures && (nextMode === 'pages' || nextMode === 'column')) {
+      setPage(pageForMeasure(first, measures.length, effectivePerScreen(next.density ?? density)));
+    }
+    update(next);
   };
 
   const error = failure ?? (score.error ? requestErrorText(score.error) : null);
@@ -191,13 +229,18 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   const settingsView = (
     <SettingsContent
       measures={measures ?? []}
-      perScreen={perScreen}
-      onPerScreen={changePerScreen}
+      density={density}
+      onDensity={(next) => next !== density && keepPlace({ density: next })}
       orientation={orientation}
-      onOrientation={changeOrientation}
+      onOrientation={(next) => next !== orientation && keepPlace({ orientation: next })}
+      flip={flip}
+      onFlip={(next) => next !== flip && keepPlace({ flip: next })}
       showTitle={settings.showTitle}
       onShowTitle={(showTitle) => update({ showTitle })}
-      onGoTo={goToMeasure}
+      onGoTo={(index) => {
+        navigateToMeasure(index);
+        setPanelOpen(false);
+      }}
       onClose={() => setPanelOpen(false)}
     />
   );
@@ -213,7 +256,7 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
       header={headerInfo}
       canPrev={current > 0}
       canNext={count > 0 && current < count - 1}
-      arrows={!vertical}
+      arrows={mode === 'pages' || mode === 'window'}
       onBack={() => router.back()}
       onPrev={goPrev}
       onNext={goNext}
@@ -227,7 +270,7 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
         {width > 0 ? (
           <NotationView
             ref={notation}
-            scroll={vertical}
+            scroll={mode === 'column' || mode === 'ribbon'}
             style={{ height: stageHeight, width: widthPx }}
             onMessage={onMessage}
             onFailure={setFailure}
@@ -254,7 +297,7 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   const devLine = __DEV__ ? (
     <Text style={styles.devText}>
       {rendered
-        ? `${vertical ? 'строка' : 'страница'} ${current + 1}/${count} · показ ${rendered.renderMs} мс ` +
+        ? `${vertical ? 'строка' : mode === 'window' ? 'окно' : mode === 'ribbon' ? 'лента, такт' : 'страница'} ${mode === 'ribbon' ? (range?.first ?? 0) + 1 : current + 1}/${mode === 'ribbon' ? (measures?.length ?? 0) : count} · показ ${rendered.renderMs} мс ` +
           `(раскладка ${rendered.timings.layoutMs}, svg ${rendered.timings.svgMs}, dom ${rendered.timings.domMs}` +
           `${rendered.timings.cached ? ', из кэша' : ''}) · разбор XML ${parseMs ?? '—'} мс · бандл ${bundleMs ?? '—'} мс`
         : `бандл ${bundleMs ?? '—'} мс`}

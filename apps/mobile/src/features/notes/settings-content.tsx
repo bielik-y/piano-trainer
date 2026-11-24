@@ -1,5 +1,5 @@
 import type { MeasureInfo } from '@piano/score-core';
-import { resolveMeasureInput, type Orientation, type PerScreen } from '@piano/notation-view/paging';
+import { resolveMeasureInput, type Density, type Flip, type Orientation } from '@piano/notation-view/paging';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
@@ -9,10 +9,12 @@ import { colors, fonts } from '@/theme/tokens';
 
 type Props = {
   measures: readonly MeasureInfo[];
-  perScreen: PerScreen;
-  onPerScreen: (value: PerScreen) => void;
+  density: Density;
+  onDensity: (value: Density) => void;
   orientation: Orientation;
   onOrientation: (value: Orientation) => void;
+  flip: Flip;
+  onFlip: (value: Flip) => void;
   showTitle: boolean;
   onShowTitle: (value: boolean) => void;
   /** Перейти к такту (индекс с 0); панель после этого закрывает экран. */
@@ -23,10 +25,12 @@ type Props = {
 /** Содержимое настроек экрана «Ноты» — одно и для правой панели, и для нижней шторки. */
 export function SettingsContent({
   measures,
-  perScreen,
-  onPerScreen,
+  density,
+  onDensity,
   orientation,
   onOrientation,
+  flip,
+  onFlip,
   showTitle,
   onShowTitle,
   onGoTo,
@@ -45,6 +49,18 @@ export function SettingsContent({
       setHint(result.hint);
     }
   };
+
+  const vertical = orientation === 'vertical';
+  const ribbon = !vertical && flip === 'ribbon';
+  // Вертикально 1,5 недоступно: строки по 2 такта; сохранённое значение вернётся при возвращении в горизонтальный режим.
+  const shownDensity = vertical && density === 1.5 ? 2 : density;
+  const densityNote = vertical
+    ? `В каждой строке ${shownDensity === 1 ? '1 такт' : '2 такта'}. 1,5 такта бывает только в горизонтальном режиме.`
+    : ribbon
+      ? 'В режиме «Лента» на экране около 1,5 такта.'
+      : density === 1.5
+        ? 'Справа видна половина следующего такта; стрелка сдвигает ноты на видимую ширину, примерно 1,5 такта.'
+        : `Стрелка ‹ › сдвигает ноты на ${density === 1 ? '1 такт' : '2 такта'}.`;
 
   const first = measures[0]?.number;
   const last = measures[measures.length - 1]?.number;
@@ -84,14 +100,26 @@ export function SettingsContent({
 
       <Text style={styles.label}>Тактов на экране</Text>
       <View style={styles.row}>
-        <Chip label="1" on={perScreen === 1} onPress={() => onPerScreen(1)} />
-        <Chip label="2" on={perScreen === 2} onPress={() => onPerScreen(2)} />
+        <Chip label="1" on={shownDensity === 1} onPress={() => onDensity(1)} disabled={ribbon} />
+        <Chip label="1,5" on={shownDensity === 1.5} onPress={() => onDensity(1.5)} disabled={vertical || ribbon} />
+        <Chip label="2" on={shownDensity === 2} onPress={() => onDensity(2)} disabled={ribbon} />
       </View>
-      <Text style={styles.note}>
-        {orientation === 'vertical'
-          ? `В каждой строке ${perScreen === 1 ? '1 такт' : '2 такта'}.`
-          : `Стрелка ‹ › сдвигает ноты на ${perScreen === 1 ? '1 такт' : '2 такта'}.`}
-      </Text>
+      <Text style={styles.note}>{densityNote}</Text>
+
+      {vertical ? null : (
+        <>
+          <Text style={styles.label}>Листание</Text>
+          <View style={styles.row}>
+            <Chip label="Стрелки" on={flip === 'pages'} onPress={() => onFlip('pages')} />
+            <Chip label="Лента" on={flip === 'ribbon'} onPress={() => onFlip('ribbon')} />
+          </View>
+          <Text style={styles.note}>
+            {flip === 'ribbon'
+              ? 'Ноты прокручиваются пальцем вправо, стрелок нет.'
+              : 'Ноты листаются стрелками ‹ › по бокам номера такта.'}
+          </Text>
+        </>
+      )}
 
       <Text style={styles.label}>Ориентация</Text>
       <View style={styles.row}>
