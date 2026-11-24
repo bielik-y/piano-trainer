@@ -4,7 +4,7 @@
  * См. docs/ARCHITECTURE.md §6.5.
  */
 import type { MeasureInfo, Staff } from '@piano/score-core';
-import type { Orientation, PerScreen } from './paging';
+import type { Density, Flip, Orientation } from './paging';
 
 /** Из чего сложилось время показа страницы (для замеров на телефоне). */
 export interface RenderedTimings {
@@ -29,7 +29,23 @@ export type HostToViewMessage =
    * WebView занимает отведённую высоту и прокручивается сам. Сбрасывает кэш и колонку.
    * Саму страницу рисует следующий goToPage.
    */
-  | { type: 'setLayout'; widthPx: number; scale?: number; perScreen: PerScreen; orientation?: Orientation }
+  | {
+      type: 'setLayout';
+      widthPx: number;
+      scale?: number;
+      /** 1,5 — окна по 1,5 такта с закреплённым ключом (горизонтально; вертикально считается как 2). */
+      perScreen: Density;
+      orientation?: Orientation;
+      /** ribbon — свободная горизонтальная лента вместо страниц (только горизонтально). */
+      flip?: Flip;
+      /** «Уменьшение движения»: страницы меняются без анимации. */
+      reduceMotion?: boolean;
+    }
+  /**
+   * Показать такт index (с 0) в текущем режиме: страницу или строку с ним, окно ленты, прокрутку ленты.
+   * Ответ — position. Так экран переходит к такту и сохраняет место при смене настроек.
+   */
+  | { type: 'goToMeasure'; index: number }
   /**
    * Показать страницу page (с 0) текущей раскладки; ответ — rendered и position.
    * В вертикальном режиме страница — строка колонки: прокручивает её к верху экрана.

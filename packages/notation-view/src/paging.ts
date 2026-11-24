@@ -10,12 +10,37 @@ export type PerScreen = 1 | 2;
 /** Как показываем ноты: горизонтально — страницы, вертикально — колонка строк («как PDF»). */
 export type Orientation = 'horizontal' | 'vertical';
 
+/** «Тактов на экране» в настройках: 1,5 — справа видна половина следующего такта (только горизонтально). */
+export type Density = PerScreen | 1.5;
+
+/** «Листание» в настройках: стрелки или горизонтальная лента (только горизонтально). */
+export type Flip = 'pages' | 'ribbon';
+
+/**
+ * Как экран устроен на самом деле:
+ * pages — страницы по 1–2 такта; column — вертикальная колонка строк; window — окна по 1,5 такта в длинной ленте
+ * с закреплённым ключом; ribbon — свободная горизонтальная прокрутка той же ленты.
+ */
+export type ViewMode = 'pages' | 'column' | 'window' | 'ribbon';
+
+export function viewModeFor(orientation: Orientation, density: Density, flip: Flip): ViewMode {
+  if (orientation === 'vertical') return 'column';
+  if (flip === 'ribbon') return 'ribbon';
+  return density === 1.5 ? 'window' : 'pages';
+}
+
+/** Тактов на странице для расчёта страниц: вертикально 1,5 недоступно и считается как 2. */
+export function effectivePerScreen(density: Density): PerScreen {
+  if (density === 1.5) return 2; // страницы здесь не по 1,5 такта: вертикально это строки по 2, горизонтально значение не используется
+  return density;
+}
+
 /**
  * Масштаб Verovio (docs/NOTES_SCREEN_PLAN.md §3): горизонтально на широком экране 50,
  * вертикально на телефоне 34 для 1 такта в строке и 26 для 2 (при 30 часть пар не помещается в строку).
  * На узком экране горизонтальный режим тоже 34: он нужен только пока плашка поворота не закрыла ноты.
  */
-export function scaleFor(orientation: Orientation, perScreen: PerScreen, widthPx: number): number {
+export function scaleFor(orientation: Orientation, perScreen: Density, widthPx: number): number {
   if (orientation === 'vertical') return perScreen === 1 ? 34 : 26;
   return widthPx >= 600 ? 50 : 34;
 }

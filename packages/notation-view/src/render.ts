@@ -93,6 +93,23 @@ export function applyLayout(toolkit: ToolkitLike, layout: Layout): void {
   });
 }
 
+/**
+ * Куски ленты стыкуются вплотную: без боковых полей страницы система занимает всю ширину куска.
+ * Расстояние между нотоносцами увеличено, чтобы оно не зависело от содержимого куска (динамика, высокие ноты):
+ * иначе нижние нотоносцы соседних кусков разойдутся по высоте.
+ */
+export function removeSideMargins(toolkit: ToolkitLike): void {
+  toolkit.setOptions({ pageMarginLeft: 0, pageMarginRight: 0, spacingStaff: 24 });
+}
+
+/**
+ * Куски ленты одной высоты: после первого куска (его высота подогнана под ноты) фиксируем высоту страницы.
+ * Вертикальное выравнивание нотоносцев делает main.ts по первой линии.
+ */
+export function fixPageHeight(toolkit: ToolkitLike, pageHeightUnits: number): void {
+  toolkit.setOptions({ adjustPageHeight: false, pageHeight: Math.ceil(pageHeightUnits) });
+}
+
 /** Рисует такты fromMeasure…toMeasure одной страницей SVG; раскладка уже применена (applyLayout). Индексы measureRange в Verovio с 1. */
 export function renderMeasures(
   toolkit: ToolkitLike,
