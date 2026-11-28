@@ -1,23 +1,31 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { Density, Flip, Orientation } from '@piano/notation-view/paging';
+import type { Density, Flip } from '@piano/notation-view/paging';
 
-/** Настройки экрана «Ноты». Общие для всех пьес (docs/NOTES_SCREEN_PLAN.md §5). */
+/**
+ * Настройки экрана «Ноты». Общие для всех пьес. Ориентации в настройках нет: вид меняется
+ * при повороте телефона (docs/REDESIGN.md §2).
+ */
 export type NotesSettings = {
-  /** Тактов на экране: 1, 1,5 или 2. 1,5 бывает только горизонтально. */
+  /** Тактов на экране: 1, 2 или 3. 3 бывает только горизонтально, вертикально считается как 2. */
   perScreen: Density;
-  /** Горизонтально — страницы со стрелками, вертикально — лента строк «как PDF». */
-  orientation: Orientation;
-  /** Листание горизонтально: стрелки или лента. */
+  /** Листание горизонтально: кнопки или лента. */
   flip: Flip;
   /** Показывать название пьесы в шапке. */
   showTitle: boolean;
 };
 
-export const DEFAULT_SETTINGS: NotesSettings = { perScreen: 2, orientation: 'horizontal', flip: 'pages', showTitle: true };
+export const DEFAULT_SETTINGS: NotesSettings = { perScreen: 1, flip: 'pages', showTitle: true };
 
 const STORAGE_KEY = 'notes-settings';
+
+/** «1,5 такта» убрали: сохранённое 1,5 становится 2, как и считалось вертикально. */
+function parsePerScreen(value: unknown): Density {
+  if (value === 1 || value === 2 || value === 3) return value;
+  if (value === 1.5) return 2;
+  return DEFAULT_SETTINGS.perScreen;
+}
 
 /** Читает сохранённое значение; всё непонятное (битый JSON, чужие значения) заменяет значениями по умолчанию. */
 export function parseSettings(raw: string | null): NotesSettings {
@@ -25,10 +33,9 @@ export function parseSettings(raw: string | null): NotesSettings {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== 'object' || value === null) return DEFAULT_SETTINGS;
-    const { perScreen, orientation, flip, showTitle } = value as Record<string, unknown>;
+    const { perScreen, flip, showTitle } = value as Record<string, unknown>;
     return {
-      perScreen: perScreen === 1 || perScreen === 1.5 || perScreen === 2 ? perScreen : DEFAULT_SETTINGS.perScreen,
-      orientation: orientation === 'horizontal' || orientation === 'vertical' ? orientation : DEFAULT_SETTINGS.orientation,
+      perScreen: parsePerScreen(perScreen),
       flip: flip === 'pages' || flip === 'ribbon' ? flip : DEFAULT_SETTINGS.flip,
       showTitle: typeof showTitle === 'boolean' ? showTitle : DEFAULT_SETTINGS.showTitle,
     };

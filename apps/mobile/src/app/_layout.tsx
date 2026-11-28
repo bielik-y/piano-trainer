@@ -1,10 +1,11 @@
 import {
-  Manrope_500Medium,
-  Manrope_600SemiBold,
-  Manrope_700Bold,
-  Manrope_800ExtraBold,
+  Onest_400Regular,
+  Onest_500Medium,
+  Onest_600SemiBold,
+  Onest_700Bold,
+  Onest_800ExtraBold,
   useFonts,
-} from '@expo-google-fonts/manrope';
+} from '@expo-google-fonts/onest';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { defaultShouldDehydrateQuery, QueryClient } from '@tanstack/react-query';
@@ -38,10 +39,11 @@ const theme = {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Manrope_500Medium,
-    Manrope_600SemiBold,
-    Manrope_700Bold,
-    Manrope_800ExtraBold,
+    Onest_400Regular,
+    Onest_500Medium,
+    Onest_600SemiBold,
+    Onest_700Bold,
+    Onest_800ExtraBold,
   });
   const ready = fontsLoaded || fontError !== null;
 
@@ -73,7 +75,15 @@ export default function RootLayout() {
               screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
             >
               <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="piece/[id]/index" />
+              {/* Произведение — шторка поверх библиотеки: экран прозрачный, шторку и затемнение рисует он сам. */}
+              <Stack.Screen
+                name="piece/[id]/index"
+                options={{
+                  presentation: 'transparentModal',
+                  animation: 'none',
+                  contentStyle: { backgroundColor: 'transparent' },
+                }}
+              />
               <Stack.Screen name="piece/[id]/notes" />
               <Stack.Screen
                 name="piece/[id]/practice"

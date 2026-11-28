@@ -1,5 +1,3 @@
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
 import {
   Pressable,
@@ -11,6 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -19,7 +18,7 @@ import Animated, {
 
 import { PlayIcon } from '@/components/icons';
 import type { CardStatus } from '@/features/library/queries';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { caps, colors, fonts, shadows } from '@/theme/tokens';
 
 /** Нажатие с лёгким уменьшением, как :active в макете. */
 export function Press({
@@ -32,7 +31,7 @@ export function Press({
   );
 }
 
-/** Play на сфере — белое стекло. */
+/** Круглая синяя кнопка с треугольником (оставлена для совместимости). */
 export function PlayButton({
   size = 44,
   label,
@@ -48,10 +47,8 @@ export function PlayButton({
       accessibilityLabel={label}
       scale={0.9}
       onPress={onPress}
-      style={[styles.play, { width: size, height: size, borderRadius: size / 2 }]}
+      style={[styles.round, { width: size, height: size, borderRadius: size / 2 }]}
     >
-      <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.3)' }]} />
       <PlayIcon size={size > 50 ? 24 : 16} />
     </Press>
   );
@@ -63,18 +60,12 @@ const TAG_LABELS: Record<Exclude<CardStatus, null>, string> = {
   failed: 'Ошибка',
 };
 
-/** Тег статуса: «Новое» — светло-синий, «Оцифровка» — сплошной синий с пульсом, «Ошибка» — красный. */
+/** Тег статуса — пилюля-капс: «Новое» — синий 10 %, «Оцифровка» — сплошной синий с пульсом, «Ошибка» — красный 10 %. */
 export function Tag({ status }: { status: Exclude<CardStatus, null> }) {
   const label = TAG_LABELS[status];
   if (status === 'digitizing') {
     return (
-      <View style={[styles.tag, styles.tagDigitizing]}>
-        <LinearGradient
-          colors={[colors.blue, colors.blueSoft]}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={[StyleSheet.absoluteFill, { borderRadius: 999 }]}
-        />
+      <View style={[styles.tag, { backgroundColor: colors.blue }]}>
         <PulseDot />
         <Text style={[styles.tagText, { color: '#fff' }]}>{label}</Text>
       </View>
@@ -82,17 +73,8 @@ export function Tag({ status }: { status: Exclude<CardStatus, null> }) {
   }
   const isNew = status === 'new';
   return (
-    <View
-      style={[
-        styles.tag,
-        isNew
-          ? { backgroundColor: 'rgba(47,107,255,0.1)', borderColor: 'rgba(47,107,255,0.28)' }
-          : { backgroundColor: 'rgba(229,57,76,0.1)', borderColor: 'rgba(229,57,76,0.3)' },
-      ]}
-    >
-      <Text style={[styles.tagText, { color: isNew ? colors.blueInk : colors.redInk }]}>
-        {label}
-      </Text>
+    <View style={[styles.tag, { backgroundColor: isNew ? colors.blueTint : colors.redTint }]}>
+      <Text style={[styles.tagText, { color: isNew ? colors.blue : colors.redInk }]}>{label}</Text>
     </View>
   );
 }
@@ -100,65 +82,116 @@ export function Tag({ status }: { status: Exclude<CardStatus, null> }) {
 function PulseDot() {
   const opacity = useSharedValue(1);
   useEffect(() => {
-    opacity.value = withRepeat(withTiming(0.45, { duration: 700 }), -1, true);
+    opacity.value = withRepeat(withTiming(0.3, { duration: 600 }), -1, true);
   }, [opacity]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
   return <Animated.View style={[styles.dot, style]} />;
 }
 
-/** Бейдж «! 2» — такты с ошибками распознавания. */
+/** Тег «2 ош.» — такты с ошибками распознавания. */
 export function ErrorBadge({ count, label }: { count: number; label: string }) {
   return (
-    <View style={styles.err} accessibilityLabel={label}>
-      <View style={styles.bang}>
-        <Text style={styles.bangText}>!</Text>
-      </View>
-      <Text style={styles.errText}>{count}</Text>
+    <View style={[styles.tag, { backgroundColor: colors.redTint }]} accessibilityLabel={label}>
+      <Text style={[styles.tagText, { color: colors.redInk }]}>{count} ош.</Text>
     </View>
   );
 }
 
-export function ProgressBar({ fraction }: { fraction: number }) {
-  const pct = `${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%` as const;
+/** Тонкая синяя полоса прогресса на тёплой линии. */
+export function ProgressBar({ fraction, height = 3 }: { fraction: number; height?: number }) {
+  const target = Math.min(1, Math.max(0, fraction));
+  // Заполнение плавно доезжает до нового значения; при «Уменьшении движения» Reanimated ставит его сразу.
+  const value = useSharedValue(target);
+  useEffect(() => {
+    value.value = withTiming(target, { duration: 420, easing: Easing.out(Easing.cubic) });
+  }, [target, value]);
+  const fill = useAnimatedStyle(() => ({ width: `${value.value * 100}%` }));
   return (
-    <View style={styles.bar}>
-      <View style={[styles.fill, { width: pct }]}>
-        <LinearGradient
-          colors={[colors.blue, colors.sky]}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
+    <View style={[styles.bar, { height, borderRadius: height }]}>
+      <Animated.View style={[styles.fill, { borderRadius: height }, fill]} />
     </View>
   );
 }
 
-/** Круглая кнопка 44 из белого стекла: назад, «Ещё», закрыть. */
+/** Круглая приподнятая кнопка 44: назад, «Ещё», закрыть, настройки. */
 export function IconButton({
   label,
   onPress,
+  onPressIn,
+  onPressOut,
+  size = 44,
+  disabled = false,
   children,
 }: {
   label: string;
   onPress?: () => void;
+  /** Касание началось и закончилось: для кнопок «удерживайте» (лента). */
+  onPressIn?: () => void;
+  onPressOut?: () => void;
+  size?: number;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <Press
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       hitSlop={6}
       scale={0.92}
-      style={styles.iconBtn}
+      style={[
+        { width: size, height: size, borderRadius: size / 2 },
+        disabled ? styles.iconOff : styles.iconBtn,
+      ]}
     >
       {children}
     </Press>
   );
 }
 
-/** Чип выбора: выбранный — чёрная пилюля. */
+/** Большой синий круг: «Дальше» на экране нот и «+» в таб-баре. */
+export function RoundButton({
+  label,
+  onPress,
+  onPressIn,
+  onPressOut,
+  size = 64,
+  disabled = false,
+  children,
+}: {
+  label: string;
+  onPress?: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
+  size?: number;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      scale={0.92}
+      style={[
+        { width: size, height: size, borderRadius: size / 2 },
+        disabled ? styles.iconOff : styles.round,
+      ]}
+    >
+      {children}
+    </Press>
+  );
+}
+
+/** Чип выбора — пилюля-капс: выбранный синий, остальные приподнятые. */
 export function Chip({
   label,
   on,
@@ -176,60 +209,100 @@ export function Chip({
       accessibilityState={{ selected: on, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.chip, on && styles.chipOn, disabled && { opacity: 0.4 }]}
+      style={[styles.chip, on ? styles.chipOn : shadows.raisedSmall, disabled && { opacity: 0.4 }]}
     >
-      <Text style={[styles.chipText, on && { color: '#fff' }]}>{label}</Text>
+      <Text style={[styles.chipText, { color: on ? '#fff' : colors.ink2 }]}>{label}</Text>
     </Press>
   );
 }
 
-/** Главная кнопка действия: чёрная пилюля («Изменить», «Сохранить»). */
+/** Сегменты в вдавленной дорожке: выбранный — синяя пилюля. */
+export function Segmented<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: readonly { value: T; label: string; disabled?: boolean }[];
+  value: T;
+  onChange: (value: T) => void;
+  label: string;
+}) {
+  return (
+    <View
+      style={[styles.seg, shadows.inset]}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Press
+            key={String(o.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on, disabled: o.disabled }}
+            disabled={o.disabled}
+            onPress={() => onChange(o.value)}
+            scale={0.97}
+            style={[styles.segBtn, on && styles.segOn, o.disabled && { opacity: 0.4 }]}
+          >
+            <Text style={[styles.segText, { color: on ? '#fff' : colors.ink2 }]}>{o.label}</Text>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * Кнопка-пилюля с подписью капсом. primary — синяя (главное действие), plain — приподнятая (вторичное),
+ * red — красная. Высота 44, у крупных кнопок шторки — 54 (size="large").
+ */
 export function InkButton({
   label,
   icon,
   onPress,
   disabled,
   tone = 'ink',
+  size = 'regular',
   style,
 }: {
   label: string;
   icon?: React.ReactNode;
   onPress: () => void;
   disabled?: boolean;
-  tone?: 'ink' | 'red' | 'plain';
-  style?: ViewStyle;
+  /** ink и primary — синяя, plain — приподнятая, red — красная. */
+  tone?: 'ink' | 'primary' | 'red' | 'plain';
+  size?: 'regular' | 'large';
+  style?: StyleProp<ViewStyle>;
 }) {
-  const bg = tone === 'ink' ? colors.ink : tone === 'red' ? colors.red : 'rgba(255,255,255,0.8)';
-  const fg = tone === 'plain' ? colors.ink2 : '#fff';
+  const plain = tone === 'plain';
+  const bg = plain ? colors.surface : tone === 'red' ? colors.red : colors.blue;
   return (
     <Press
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
       style={[
         styles.inkBtn,
-        { backgroundColor: bg, opacity: disabled ? 0.5 : 1 },
-        tone === 'plain' ? styles.plainBtn : shadows.ink,
+        { height: size === 'large' ? 54 : 44, backgroundColor: bg, opacity: disabled ? 0.5 : 1 },
+        plain ? shadows.raisedSmall : shadows.blue,
         style,
       ]}
     >
       {icon}
-      <Text style={[styles.inkText, { color: fg }]}>{label}</Text>
+      <Text style={[styles.inkText, { color: plain ? colors.ink : '#fff' }]}>{label}</Text>
     </Press>
   );
 }
 
 const styles = StyleSheet.create({
-  play: {
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.75)',
+  round: {
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#141E3C',
-    shadowOpacity: 0.18,
-    shadowRadius: 9,
-    shadowOffset: { width: 0, height: 6 },
+    backgroundColor: colors.blue,
+    ...shadows.blueRound,
   },
   tag: {
     flexDirection: 'row',
@@ -239,79 +312,52 @@ const styles = StyleSheet.create({
     height: 22,
     paddingHorizontal: 9,
     borderRadius: 999,
-    borderWidth: 1,
   },
-  tagDigitizing: {
-    borderColor: colors.blue,
-    shadowColor: colors.blue,
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  tagText: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 0.2 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' },
-  err: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 22,
-    paddingLeft: 4,
-    paddingRight: 8,
-    borderRadius: 999,
-    backgroundColor: 'rgba(229,57,76,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(229,57,76,0.25)',
-  },
-  bang: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: colors.red,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bangText: { color: '#fff', fontFamily: fonts.extrabold, fontSize: 10, lineHeight: 12 },
-  errText: { color: colors.redInk, fontFamily: fonts.bold, fontSize: 12 },
-  bar: {
-    height: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(15,25,50,0.08)',
-    overflow: 'hidden',
-  },
-  fill: { height: '100%', minWidth: 6, borderRadius: 999, overflow: 'hidden' },
+  tagText: { ...caps(9, 0.2), fontFamily: fonts.bold },
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#fff' },
+  bar: { backgroundColor: colors.hairline, overflow: 'hidden' },
+  fill: { height: '100%', minWidth: 3, backgroundColor: colors.blue },
   iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#fff',
-    backgroundColor: 'rgba(255,255,255,0.65)',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.card,
+    ...shadows.raisedSmall,
+  },
+  iconOff: {
+    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderColor: 'rgba(60,50,35,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chip: {
-    height: 40,
-    minWidth: 52,
+    height: 34,
+    minWidth: 48,
     paddingHorizontal: 14,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(15,25,50,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.8)',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink, ...shadows.ink },
-  chipText: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink2 },
+  chipOn: { backgroundColor: colors.blue, boxShadow: '0px 6px 14px rgba(30,79,216,0.32)' },
+  chipText: { ...caps(11, 0.2), fontFamily: fonts.bold },
+  seg: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 999, backgroundColor: colors.bg },
+  segBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segOn: { backgroundColor: colors.blue, boxShadow: '0px 6px 14px rgba(30,79,216,0.3)' },
+  segText: { fontFamily: fonts.bold, fontSize: 13 },
   inkBtn: {
-    height: 44,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 10,
   },
-  plainBtn: { borderWidth: 1, borderColor: 'rgba(15,25,50,0.1)' },
-  inkText: { fontFamily: fonts.bold, fontSize: 13 },
+  inkText: { ...caps(12, 0.22), fontFamily: fonts.bold },
 });

@@ -1,5 +1,3 @@
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -12,7 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@/theme/tokens';
+import { colors, shadows } from '@/theme/tokens';
 
 const EASE = Easing.bezier(0.2, 0.9, 0.2, 1);
 const HIDDEN = 900;
@@ -20,8 +18,9 @@ const HIDDEN = 900;
 type Props = { open: boolean; onClose: () => void; label: string; children: React.ReactNode };
 
 /**
- * Шторка поверх экрана, как в макете: скрим с размытием, белое стекло с радиусом 38,
- * въезжает снизу; закрывается тапом по скриму, свайпом вниз или из кода (open = false).
+ * Шторка «Мягкого звука»: тёплое затемнение, молочная панель на всю ширину со скруглением 32 сверху,
+ * въезжает снизу; закрывается тапом по затемнению, свайпом вниз или из кода (open = false).
+ * Низ содержимого — над полоской «домой» (safe area + 12).
  */
 export function Sheet({ open, onClose, label, children }: Props) {
   const insets = useSafeAreaInsets();
@@ -65,9 +64,7 @@ export function Sheet({ open, onClose, label, children }: Props) {
           accessibilityLabel="Закрыть"
           onPress={onClose}
           style={[StyleSheet.absoluteFill, styles.scrim]}
-        >
-          <BlurView intensity={12} tint="light" style={StyleSheet.absoluteFill} />
-        </Pressable>
+        />
       </Animated.View>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -78,13 +75,8 @@ export function Sheet({ open, onClose, label, children }: Props) {
           <Animated.View
             accessibilityViewIsModal
             accessibilityLabel={label}
-            style={[styles.sheet, { marginBottom: Math.max(insets.bottom - 26, 8) }, sheetStyle]}
+            style={[styles.sheet, { paddingBottom: insets.bottom + 12 }, sheetStyle]}
           >
-            <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
-            <LinearGradient
-              colors={['rgba(255,255,255,0.88)', 'rgba(244,246,251,0.94)']}
-              style={StyleSheet.absoluteFill}
-            />
             <View style={styles.handle} />
             {children}
           </Animated.View>
@@ -95,28 +87,22 @@ export function Sheet({ open, onClose, label, children }: Props) {
 }
 
 const styles = StyleSheet.create({
-  scrim: { backgroundColor: 'rgba(20,30,60,0.2)' },
+  scrim: { backgroundColor: 'rgba(40,32,20,0.18)' },
   anchor: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
-    marginHorizontal: 8,
-    borderRadius: 38,
-    overflow: 'hidden',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    backgroundColor: colors.bg,
     paddingTop: 10,
-    paddingHorizontal: 16,
-    paddingBottom: 22,
-    borderWidth: 1,
-    borderColor: '#fff',
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.2,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: -20 },
+    paddingHorizontal: 18,
+    ...shadows.sheet,
   },
   handle: {
     width: 40,
     height: 5,
     borderRadius: 3,
-    backgroundColor: 'rgba(15,25,50,0.16)',
+    backgroundColor: 'rgba(60,50,35,0.2)',
     alignSelf: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
 });

@@ -3,152 +3,196 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BackIcon, CheckIcon, EditIcon, MoreIcon, TrashIcon } from '@/components/icons';
-import {
-  IconButton,
-  InkButton,
-  PlayButton,
-  Press,
-  ProgressBar,
-  Tag,
-} from '@/components/ui/controls';
-import { Background, Glass } from '@/components/ui/glass';
-import { Orb } from '@/components/ui/orb';
+import { CheckIcon, EditIcon, MoreIcon, NotesIcon, PlayIcon, TrashIcon } from '@/components/icons';
+import { IconButton, InkButton, Press, ProgressBar, Tag } from '@/components/ui/controls';
+import { Cover } from '@/components/ui/cover';
 import { Sheet } from '@/components/ui/sheet';
 import { useToast } from '@/components/ui/toast';
 import { requestErrorText } from '@/features/library/errors';
 import { measureIssueText } from '@/features/library/measure-issues';
 import {
   jobCard,
-  useDeletePiece,
   useDismissJob,
   useInbox,
   useMarkOpened,
   usePieces,
   useRenamePiece,
+  useSoftDelete,
 } from '@/features/library/queries';
 import { failureText, jobProgress, jobTitle, meterSubtitle, pl } from '@/features/library/text';
-import { orbColors } from '@/theme/orb';
-import { colors, fonts, radius, type } from '@/theme/tokens';
+import { caps, colors, fonts, shadows, type } from '@/theme/tokens';
 
-/** Страница произведения (артборд LightPiece). id — пьеса или job:<id> — задача распознавания. */
+const EASE = Easing.bezier(0.2, 0.9, 0.2, 1);
+
+/**
+ * Произведение — шторка снизу поверх библиотеки (холст, «Шторка произведения»): на ~60 % экрана,
+ * потянуть вверх — во весь экран (с блоком «О файле»), вниз — закрыть. Кнопки «Ноты» и «Учить»
+ * закреплены внизу. id — пьеса или job:<id> — задача распознавания.
+ */
 export default function PieceScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, rename } = useLocalSearchParams<{ id: string; rename?: string }>();
   const pieces = usePieces();
   const inbox = useInbox();
 
   const jobId = id.startsWith('job:') ? id.slice(4) : null;
   const job = jobId ? inbox.data?.find((j) => j.id === jobId) : undefined;
-  // Задача могла распознаться, пока страница открыта: тогда показываем пьесу из неё.
+  // Задача могла распознаться, пока шторка открыта: тогда показываем пьесу из неё.
   const piece = jobId
     ? pieces.data?.find((p) => p.omrJobId === jobId)
     : pieces.data?.find((p) => p.id === id);
 
-  if (piece) return <PieceView piece={piece} />;
-  if (job) return <JobView job={job} />;
   return (
-    <Shell hue={210}>
-      {pieces.isPending || inbox.isPending ? (
-        <ActivityIndicator color={colors.ink3} style={{ marginTop: 80 }} />
-      ) : (
-        <Text style={[styles.note, { textAlign: 'center', marginTop: 80 }]}>
-          Произведение не найдено — возможно, оно удалено.
-        </Text>
-      )}
-    </Shell>
+    <PieceSheet>
+      {(api) =>
+        piece ? (
+          <PieceView piece={piece} api={api} startRename={rename === '1'} />
+        ) : job ? (
+          <JobView job={job} api={api} />
+        ) : (
+          <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+            {pieces.isPending || inbox.isPending ? (
+              <ActivityIndicator color={colors.ink3} />
+            ) : (
+              <Text style={styles.note}>Произведение не найдено — возможно, оно удалено.</Text>
+            )}
+          </View>
+        )
+      }
+    </PieceSheet>
   );
 }
 
-/** Каркас страницы: фон, тонированный цветом сферы, кнопки «Назад» и «Ещё». */
-function Shell({
-  hue,
-  muted,
-  onMore,
-  children,
-}: {
-  hue: number;
-  muted?: boolean;
-  onMore?: () => void;
-  children: React.ReactNode;
-}) {
+type SheetApi = {
+  full: boolean;
+  /** Раскрыть во весь экран (вложенная шторка переименования живёт внутри и нужна ей вся высота). */
+  expand: () => void;
+  close: (after?: () => void) => void;
+  footer: (node: React.ReactNode) => React.ReactNode;
+};
+
+/** Сама шторка: затемнение, жесты, высоты «60 %» и «во весь экран». */
+function PieceSheet({ children }: { children: (api: SheetApi) => React.ReactNode }) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const halfTop = Math.round(height * 0.36);
+  const fullTop = insets.top + 8;
+  const [full, setFull] = useState(false);
+  const top = useSharedValue(height);
+  const drag = useSharedValue(0);
+  const scrim = useSharedValue(0);
+  const closing = useRef(false);
+  const fullNow = useRef(false);
+
+  // Эффекты детей идут раньше: если ребёнок уже раскрыл шторку (переименование), не сворачиваем её.
+  useEffect(() => {
+    top.value = withTiming(fullNow.current ? fullTop : halfTop, { duration: 550, easing: EASE });
+    scrim.value = withTiming(1, { duration: 400 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [top, scrim, halfTop]);
+
+  const setLevel = (toFull: boolean) => {
+    fullNow.current = toFull;
+    setFull(toFull);
+    top.value = withTiming(toFull ? fullTop : halfTop, { duration: 450, easing: EASE });
+  };
+
+  const close = (after?: () => void) => {
+    if (closing.current) return;
+    closing.current = true;
+    scrim.value = withTiming(0, { duration: 300 });
+    top.value = withTiming(height, { duration: 380, easing: EASE }, (done) => {
+      if (done) runOnJS(finish)(after ?? null);
+    });
+  };
+  const finish = (after: (() => void) | null) => {
+    if (router.canGoBack()) router.back();
+    after?.();
+  };
+
+  const pan = Gesture.Pan()
+    .activeOffsetY([-8, 8])
+    .onUpdate((e) => {
+      drag.value = e.translationY;
+    })
+    .onEnd((e) => {
+      const dy = e.translationY;
+      drag.value = withTiming(0, { duration: 250 });
+      if (dy > 90 || e.velocityY > 900) runOnJS(onDragDown)();
+      else if (dy < -60 || e.velocityY < -900) runOnJS(setLevel)(true);
+    });
+  function onDragDown() {
+    if (full) setLevel(false);
+    else close();
+  }
+
+  const sheetStyle = useAnimatedStyle(() => ({
+    top: Math.max(fullTop, top.value + drag.value),
+  }));
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
+
+  const api: SheetApi = {
+    full,
+    expand: () => setLevel(true),
+    close,
+    footer: (node) => (
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>{node}</View>
+    ),
+  };
+
   return (
-    <View style={{ flex: 1 }}>
-      <Background tint={orbColors(hue, muted).halo} />
-      <ScrollView
-        contentContainerStyle={{
-          paddingTop: insets.top + 8,
-          paddingBottom: insets.bottom + 48,
-          paddingHorizontal: 16,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.topbar}>
-          <IconButton label="Назад" onPress={() => router.back()}>
-            <BackIcon size={20} />
-          </IconButton>
-          {onMore ? (
-            <IconButton label="Ещё" onPress={onMore}>
-              <MoreIcon />
-            </IconButton>
-          ) : null}
-        </View>
-        {children}
-      </ScrollView>
+    <View style={StyleSheet.absoluteFill}>
+      <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
+        <Pressable accessibilityLabel="Закрыть" onPress={() => close()} style={[StyleSheet.absoluteFill, styles.scrim]} />
+      </Animated.View>
+      <Animated.View style={[styles.sheet, sheetStyle]} accessibilityViewIsModal>
+        <GestureDetector gesture={pan}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={full ? 'Свернуть' : 'Развернуть'}
+            onPress={() => setLevel(!full)}
+            style={styles.grab}
+          >
+            <View style={styles.grabBar} />
+          </Pressable>
+        </GestureDetector>
+        {children(api)}
+      </Animated.View>
     </View>
   );
 }
 
-function Hero({
-  hue,
-  status,
-  title,
-  composer,
-  canPlay,
-  onPlay,
-}: {
-  hue: number;
-  status: 'new' | 'digitizing' | 'failed' | null;
-  title: string;
-  composer: string;
-  canPlay: boolean;
-  onPlay?: () => void;
-}) {
-  return (
-    <View style={styles.hero}>
-      <Orb
-        hue={hue}
-        size={250}
-        muted={status === 'failed'}
-        style={{ marginTop: -6, marginBottom: 4 }}
-      >
-        {canPlay ? <PlayButton size={68} label={`Открыть ноты: ${title}`} onPress={onPlay} /> : null}
-      </Orb>
-      {status ? <Tag status={status} /> : null}
-      <Text style={styles.ptitle}>{title}</Text>
-      <Text style={styles.pcomposer}>{composer}</Text>
-    </View>
-  );
-}
-
-function PieceView({ piece }: { piece: Piece }) {
+function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; startRename: boolean }) {
   const toast = useToast();
   const markOpened = useMarkOpened();
-  const remove = useDeletePiece();
+  const softDelete = useSoftDelete();
   const [menu, setMenu] = useState(false);
-  const [renaming, setRenaming] = useState(false);
+  const [renaming, setRenaming] = useState(startRename);
   // «Новое» видно на этом открытии, а на сервере сразу отмечаем, что пьесу открыли.
   const [wasNew] = useState(piece.openedAt === null);
   const marked = useRef(false);
+
+  useEffect(() => {
+    if (startRename) api.expand();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (piece.openedAt === null && !marked.current) {
@@ -160,109 +204,151 @@ function PieceView({ piece }: { piece: Piece }) {
   const errors = piece.suspiciousMeasures.map((m) => measureIssueText(piece, m));
   const ec = errors.length;
   const meterSub = meterSubtitle(piece);
+  const tempo = piece.tempoBpm ? `♩ ${piece.tempoBpm}` : (piece.tempoText ?? 'Не указан');
 
-  const confirmDelete = () => {
+  const remove = () => {
     setMenu(false);
-    Alert.alert('Удалить произведение?', `«${piece.title}» пропадёт из библиотеки.`, [
-      { text: 'Отмена', style: 'cancel' },
-      {
-        text: 'Удалить',
-        style: 'destructive',
-        onPress: () =>
-          remove.mutate(piece.id, {
-            onSuccess: () => router.back(),
-            onError: (e) => toast(requestErrorText(e)),
-          }),
-      },
-    ]);
+    api.close(() => {
+      const undo = softDelete.remove(piece, (e) => toast(requestErrorText(e)));
+      toast(`«${piece.title}» удалено`, { label: 'Отменить', onPress: undo });
+    });
   };
 
   return (
     <>
-      <Shell hue={piece.hue} onMore={() => setMenu(true)}>
-        <Hero
-          hue={piece.hue}
-          status={wasNew ? 'new' : null}
-          title={piece.title}
-          composer={piece.composer ?? 'Автор не указан'}
-          canPlay
-          onPlay={() => router.push({ pathname: '/piece/[id]/notes', params: { id: piece.id } })}
-        />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.body}
+        scrollEnabled={api.full}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headRow}>
+          <Cover hue={piece.hue} size={76} radius={18} gray={ec > 0} style={styles.cover} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            {wasNew ? (
+              <View style={{ marginBottom: 8 }}>
+                <Tag status="new" />
+              </View>
+            ) : null}
+            <Text style={styles.title} accessibilityRole="header">
+              {piece.title}
+            </Text>
+            <Text style={styles.author}>{piece.composer ?? 'Автор не указан'}</Text>
+          </View>
+          <IconButton label="Ещё" onPress={() => setMenu(!menu)}>
+            <MoreIcon />
+          </IconButton>
+        </View>
+
         <View style={styles.stats}>
           <Stat label="Тактов" value={String(piece.measureCount)} />
           <Stat label="Размер" value={piece.timeSignature ?? '—'} sub={meterSub} />
-          <Stat
-            label="Темп"
-            value={piece.tempoBpm ? `♩ = ${piece.tempoBpm}` : (piece.tempoText ?? 'Не указан')}
-            dim={!piece.tempoBpm && !piece.tempoText}
-          />
-          <Stat label="С ошибками" value={String(ec)} bad={ec > 0} />
+          <Stat label="Темп" value={tempo} dim={!piece.tempoBpm && !piece.tempoText} />
         </View>
 
-        <View style={styles.sect}>
-          {ec > 0 ? (
-            <>
-              <Text style={styles.h3}>Ошибки распознавания</Text>
-              <Text style={styles.note}>
-                {ec} {pl(ec, 'такт', 'такта', 'тактов')} с ошибками. Они помечены на нотах и не
-                учитываются при проверке игры.
+        {ec > 0 ? (
+          <View style={styles.errbox}>
+            <View style={styles.errhead}>
+              <Text style={styles.errtitle}>
+                {ec} {pl(ec, 'такт', 'такта', 'тактов')} с ошибками
               </Text>
-              <View style={{ gap: 10 }}>
-                {errors.map((e, i) => (
-                  <View key={`${e.measure}-${i}`} style={styles.erow}>
-                    <View style={styles.mbadge}>
-                      <Text style={styles.mbadgeSmall}>такт</Text>
-                      <Text style={styles.mbadgeNum}>{e.measure}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.etitle}>{e.title}</Text>
-                      <Text style={styles.edetail}>{e.detail}</Text>
-                    </View>
-                    <InkButton
-                      label="Изменить"
-                      icon={<EditIcon size={15} color="#fff" />}
-                      onPress={() => toast('Редактор тактов появится в следующей версии')}
-                      style={{ paddingHorizontal: 14 }}
-                    />
-                  </View>
-                ))}
-              </View>
-            </>
-          ) : (
-            <View style={styles.okcard}>
-              <View style={styles.okdot}>
-                <CheckIcon size={16} color="#fff" />
-              </View>
-              <Text style={[styles.cardText, { flex: 1 }]}>
-                Ошибок распознавания нет: все такты прошли проверку.
-              </Text>
+              <Text style={[styles.capsSmall, { color: colors.redInk }]}>Проверьте</Text>
             </View>
-          )}
-        </View>
-      </Shell>
+            <Text style={styles.errnote}>Они помечены на нотах и не учитываются при проверке игры.</Text>
+            {errors.map((e, i) => (
+              <View key={`${e.measure}-${i}`} style={styles.erow}>
+                <View style={styles.bn}>
+                  <Text style={styles.bnText}>{e.measure}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.etitle}>{e.title}</Text>
+                  <Text style={styles.edetail}>{e.detail}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={styles.ok}>
+            <View style={styles.okdot}>
+              <CheckIcon size={14} color="#fff" />
+            </View>
+            <Text style={styles.okText}>Ошибок распознавания нет</Text>
+          </View>
+        )}
 
-      <Sheet open={menu} onClose={() => setMenu(false)} label="Действия с произведением">
-        <MenuItem
-          icon={<EditIcon size={20} />}
-          label="Переименовать"
-          onPress={() => {
-            setMenu(false);
-            setRenaming(true);
-          }}
-        />
-        <MenuItem
-          icon={<TrashIcon size={20} color={colors.red} />}
-          label="Удалить"
-          danger
-          onPress={confirmDelete}
-        />
-      </Sheet>
+        {api.full ? (
+          <View style={{ marginTop: 22 }}>
+            <Text style={[styles.capsSmall, { paddingHorizontal: 2, paddingBottom: 6 }]}>О файле</Text>
+            <Row k="Источник" v={SOURCE[piece.sourceKind]} />
+            <Row k="Размер определён" v={meterSource(piece)} />
+            <Row k="Добавлено" v={formatDate(piece.createdAt)} />
+          </View>
+        ) : (
+          <Text style={styles.pullHint}>Потяните вверх — подробнее</Text>
+        )}
+      </ScrollView>
+
+      {api.footer(
+        <>
+          <InkButton
+            label="Ноты"
+            tone="plain"
+            size="large"
+            icon={<NotesIcon size={18} color={colors.ink} />}
+            onPress={() => router.push({ pathname: '/piece/[id]/notes', params: { id: piece.id } })}
+            style={{ flex: 1 }}
+          />
+          <InkButton
+            label="Учить"
+            tone="primary"
+            size="large"
+            icon={<PlayIcon size={15} color="#fff" />}
+            onPress={() => router.push({ pathname: '/piece/[id]/practice', params: { id: piece.id } })}
+            style={{ flex: 1 }}
+          />
+        </>,
+      )}
+
+      {menu ? (
+        <View style={styles.menu} accessibilityRole="menu">
+          <MenuItem
+            icon={<EditIcon size={18} />}
+            label="Название и автор"
+            onPress={() => {
+              setMenu(false);
+              api.expand();
+              setRenaming(true);
+            }}
+          />
+          <MenuItem icon={<TrashIcon size={18} color={colors.redInk} />} label="Удалить" danger onPress={remove} />
+        </View>
+      ) : null}
       <RenameSheet piece={piece} open={renaming} onClose={() => setRenaming(false)} />
     </>
   );
 }
 
-function JobView({ job }: { job: OmrJob }) {
+const SOURCE: Record<Piece['sourceKind'], string> = {
+  musicxml: 'MusicXML',
+  mxl: 'MusicXML (MXL)',
+  omr: 'Распознано с PDF или фото',
+};
+
+function meterSource(piece: Piece): string {
+  if (piece.timeSignatureSource === 'user') return 'Указан при загрузке';
+  if (piece.timeSignatureSource === 'inferred') return 'Автоматически';
+  return 'Из файла';
+}
+
+function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+function JobView({ job, api }: { job: OmrJob; api: SheetApi }) {
   const toast = useToast();
   const dismiss = useDismissJob();
   const failed = job.status === 'failed';
@@ -271,71 +357,63 @@ function JobView({ job }: { job: OmrJob }) {
   const failure = failureText(job.error?.code);
 
   return (
-    <Shell hue={job.hue} muted={failed}>
-      <Hero
-        hue={job.hue}
-        status={failed ? 'failed' : 'digitizing'}
-        title={jobTitle(job)}
-        composer={card.composer}
-        canPlay={false}
-      />
-      <View style={styles.sect}>
-        {failed ? (
-          <View style={[styles.infocard, styles.infocardBad]}>
-            <Text style={styles.cardText}>{failure.short}</Text>
-            <Text style={styles.ssub}>{failure.long}</Text>
-            <InkButton
-              label="Убрать из библиотеки"
-              disabled={dismiss.isPending}
-              onPress={() =>
-                dismiss.mutate(job.id, {
-                  onSuccess: () => router.back(),
-                  onError: (e) => toast(requestErrorText(e)),
-                })
-              }
-              style={{ marginTop: 6 }}
-            />
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
+      <View style={styles.headRow}>
+        <Cover hue={job.hue} size={76} radius={18} gray={failed} style={styles.cover} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ marginBottom: 8 }}>
+            <Tag status={failed ? 'failed' : 'digitizing'} />
           </View>
-        ) : (
-          <View style={styles.infocard}>
-            <Text style={styles.cardText}>{progress.text}</Text>
-            <ProgressBar fraction={progress.fraction} />
-            <Text style={styles.ssub}>
-              Название, автор, размер и темп появятся после распознавания.
-            </Text>
-          </View>
-        )}
+          <Text style={styles.title}>{jobTitle(job)}</Text>
+          <Text style={styles.author}>{card.composer}</Text>
+        </View>
       </View>
-    </Shell>
+      {failed ? (
+        <View style={[styles.errbox, { marginTop: 18 }]}>
+          <Text style={styles.errtitle}>{failure.short}</Text>
+          <Text style={styles.errnote}>{failure.long}</Text>
+          <InkButton
+            label="Убрать из библиотеки"
+            tone="red"
+            disabled={dismiss.isPending}
+            onPress={() =>
+              dismiss.mutate(job.id, {
+                onSuccess: () => api.close(),
+                onError: (e) => toast(requestErrorText(e)),
+              })
+            }
+            style={{ marginTop: 8, alignSelf: 'flex-start' }}
+          />
+        </View>
+      ) : (
+        <View style={styles.info}>
+          <Text style={styles.infoText}>{progress.text}</Text>
+          <ProgressBar fraction={progress.fraction} height={4} />
+          <Text style={styles.errnote}>Название, автор, размер и темп появятся после распознавания.</Text>
+        </View>
+      )}
+    </ScrollView>
   );
 }
 
-function Stat({
-  label,
-  value,
-  sub,
-  dim,
-  bad,
-}: {
-  label: string;
-  value: string;
-  sub?: string | null;
-  dim?: boolean;
-  bad?: boolean;
-}) {
+function Stat({ label, value, sub, dim }: { label: string; value: string; sub?: string | null; dim?: boolean }) {
   return (
-    <Glass
-      radius={radius.tile}
-      from={0.85}
-      to={0.55}
-      blur={20}
-      style={[styles.statBox, bad && styles.statBad]}
-      contentStyle={styles.stat}
-    >
-      <Text style={styles.slabel}>{label}</Text>
-      <Text style={[styles.sval, dim && styles.svalDim, bad && { color: '#C8283B' }]}>{value}</Text>
+    <View style={styles.stat}>
+      <Text style={styles.capsTiny}>{label}</Text>
+      <Text style={[styles.sval, dim && styles.svalDim]} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
       {sub ? <Text style={styles.ssub}>{sub}</Text> : null}
-    </Glass>
+    </View>
+  );
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <View style={styles.kv}>
+      <Text style={styles.kvKey}>{k}</Text>
+      <Text style={styles.kvVal}>{v}</Text>
+    </View>
   );
 }
 
@@ -351,22 +429,14 @@ function MenuItem({
   onPress: () => void;
 }) {
   return (
-    <Press accessibilityRole="button" onPress={onPress} scale={0.98} style={styles.menuItem}>
+    <Press accessibilityRole="menuitem" onPress={onPress} scale={0.98} style={styles.menuItem}>
       {icon}
       <Text style={[styles.menuText, danger && { color: colors.redInk }]}>{label}</Text>
     </Press>
   );
 }
 
-function RenameSheet({
-  piece,
-  open,
-  onClose,
-}: {
-  piece: Piece;
-  open: boolean;
-  onClose: () => void;
-}) {
+function RenameSheet({ piece, open, onClose }: { piece: Piece; open: boolean; onClose: () => void }) {
   const toast = useToast();
   const rename = useRenamePiece();
   const [title, setTitle] = useState(piece.title);
@@ -389,8 +459,8 @@ function RenameSheet({
     );
 
   return (
-    <Sheet open={open} onClose={onClose} label="Переименовать">
-      <Text style={styles.sheetTitle}>Переименовать</Text>
+    <Sheet open={open} onClose={onClose} label="Название и автор">
+      <Text style={styles.sheetTitle}>Название и автор</Text>
       <Text style={styles.flabel}>Название</Text>
       <TextInput
         value={title}
@@ -414,6 +484,7 @@ function RenameSheet({
       />
       <InkButton
         label="Сохранить"
+        size="large"
         disabled={!title.trim() || rename.isPending}
         onPress={save}
         style={{ marginTop: 18 }}
@@ -423,141 +494,132 @@ function RenameSheet({
 }
 
 const styles = StyleSheet.create({
-  topbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  hero: { alignItems: 'center' },
-  ptitle: {
-    ...type.pageTitle,
-    color: colors.ink,
-    textAlign: 'center',
-    marginTop: 6,
-    maxWidth: 330,
+  scrim: { backgroundColor: 'rgba(40,32,20,0.18)' },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    backgroundColor: colors.bg,
+    ...shadows.sheet,
   },
-  pcomposer: {
-    fontFamily: fonts.medium,
-    fontSize: 15,
-    color: colors.ink2,
-    marginTop: 6,
-    textAlign: 'center',
-  },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 24 },
-  statBox: { width: '48.5%', flexGrow: 1 },
-  statBad: { borderColor: 'rgba(229,57,76,0.2)' },
-  stat: { paddingVertical: 14, paddingHorizontal: 16, gap: 4 },
-  slabel: {
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 0.88,
-    textTransform: 'uppercase',
-    color: colors.ink3,
-  },
-  sval: { fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: -0.2, color: colors.ink },
-  svalDim: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink2, paddingVertical: 3 },
-  ssub: { fontFamily: fonts.medium, fontSize: 12, color: colors.ink2 },
-  sect: { marginTop: 28 },
-  h3: { ...type.section, color: colors.ink },
-  note: { ...type.secondary, color: colors.ink2, marginTop: 6, marginBottom: 14 },
-  erow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 10,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    borderWidth: 1,
-    borderColor: '#fff',
-  },
-  mbadge: {
-    width: 52,
-    height: 52,
+  grab: { height: 28, alignItems: 'center', justifyContent: 'center' },
+  grabBar: { width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(60,50,35,0.2)' },
+  body: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 24 },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  cover: { boxShadow: '3px 4px 10px rgba(165,152,132,0.35)' },
+  title: { ...type.pageTitle, color: colors.ink },
+  author: { ...caps(10, 0.2), color: colors.ink3, marginTop: 7 },
+  stats: { flexDirection: 'row', gap: 8, marginTop: 18, marginBottom: 14 },
+  stat: {
+    flex: 1,
     borderRadius: 16,
-    backgroundColor: 'rgba(229,57,76,0.09)',
-    borderWidth: 1,
-    borderColor: 'rgba(229,57,76,0.25)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 11,
+    ...shadows.raisedSmall,
   },
-  mbadgeSmall: {
-    fontFamily: fonts.bold,
-    fontSize: 9,
-    letterSpacing: 0.72,
-    textTransform: 'uppercase',
-    color: colors.redInk,
-  },
-  mbadgeNum: { fontFamily: fonts.extrabold, fontSize: 19, lineHeight: 21, color: colors.redDeep },
-  etitle: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 18, color: colors.ink },
-  edetail: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.ink2,
-    marginTop: 3,
-  },
-  okcard: {
+  capsTiny: { ...caps(9, 0.2), color: colors.ink3 },
+  capsSmall: { ...caps(10, 0.24), color: colors.ink3 },
+  sval: { fontFamily: fonts.bold, fontSize: 20, letterSpacing: -0.4, color: colors.ink, marginTop: 6, fontVariant: ['tabular-nums'] },
+  svalDim: { fontFamily: fonts.medium, fontSize: 15, color: colors.ink2, marginTop: 9 },
+  ssub: { fontFamily: fonts.medium, fontSize: 11, color: colors.ink2, marginTop: 2 },
+  ok: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 16,
-    borderRadius: 22,
-    backgroundColor: 'rgba(47,107,255,0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(47,107,255,0.2)',
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: colors.greenTint,
   },
   okdot: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.blue,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.green,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0px 4px 10px rgba(35,149,90,0.3)',
+  },
+  okText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.greenInk },
+  errbox: { borderRadius: 18, backgroundColor: 'rgba(200,40,59,0.07)', paddingVertical: 14, paddingHorizontal: 16 },
+  errhead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  errtitle: { fontFamily: fonts.bold, fontSize: 15, color: colors.redInk },
+  errnote: { ...type.secondary, color: colors.ink2, marginTop: 6, marginBottom: 4 },
+  erow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(200,40,59,0.12)',
+  },
+  bn: {
+    minWidth: 34,
+    height: 24,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    backgroundColor: colors.red,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  infocard: {
-    gap: 10,
-    padding: 16,
-    borderRadius: 22,
-    backgroundColor: 'rgba(47,107,255,0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(47,107,255,0.2)',
+  bnText: { fontFamily: fonts.bold, fontSize: 12, color: '#fff', fontVariant: ['tabular-nums'] },
+  etitle: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 18, color: colors.ink },
+  edetail: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.ink2, marginTop: 3 },
+  kv: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    paddingHorizontal: 2,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
   },
-  infocardBad: { backgroundColor: 'rgba(229,57,76,0.07)', borderColor: 'rgba(229,57,76,0.25)' },
-  cardText: { ...type.body, color: colors.ink },
+  kvKey: { fontFamily: fonts.medium, fontSize: 14, color: colors.ink },
+  kvVal: { fontFamily: fonts.medium, fontSize: 14, color: colors.ink2 },
+  pullHint: { ...caps(9, 0.24), color: colors.ink3, textAlign: 'center', paddingTop: 16 },
+  info: { marginTop: 18, gap: 10, padding: 16, borderRadius: 18, backgroundColor: colors.blueTint },
+  infoText: { ...type.body, color: colors.ink },
+  note: { ...type.secondary, color: colors.ink2, textAlign: 'center' },
+  footer: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    backgroundColor: colors.bg,
+  },
+  menu: {
+    position: 'absolute',
+    right: 18,
+    top: 92,
+    minWidth: 200,
+    padding: 6,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    ...shadows.raised,
+  },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    height: 56,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.75)',
-    borderWidth: 1,
-    borderColor: 'rgba(15,25,50,0.06)',
+    gap: 10,
+    height: 46,
+    paddingHorizontal: 12,
+    borderRadius: 12,
   },
-  menuText: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },
-  sheetTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: 22,
-    letterSpacing: -0.4,
-    color: colors.ink,
-    marginBottom: 8,
-  },
-  flabel: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    letterSpacing: 0.96,
-    textTransform: 'uppercase',
-    color: colors.ink3,
-    marginTop: 14,
-    marginBottom: 8,
-  },
+  menuText: { fontFamily: fonts.medium, fontSize: 15, color: colors.ink },
+  sheetTitle: { fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: -0.6, color: colors.ink, marginBottom: 4 },
+  flabel: { ...caps(10, 0.24), color: colors.ink3, marginTop: 14, marginBottom: 8 },
   input: {
-    height: 50,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.85)',
-    borderWidth: 1,
-    borderColor: 'rgba(15,25,50,0.1)',
+    height: 48,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: colors.bg,
     fontFamily: fonts.semibold,
     fontSize: 16,
     color: colors.ink,
+    ...shadows.inset,
   },
 });

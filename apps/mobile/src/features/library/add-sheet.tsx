@@ -1,7 +1,6 @@
 import { OMR_LIMITS, TimeSignatureChoice } from '@piano/contracts';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, useCallback, useContext, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
@@ -9,7 +8,6 @@ import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import {
   CameraIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
   CloseIcon,
   FileIcon,
   GalleryIcon,
@@ -18,7 +16,7 @@ import { Chip, IconButton, InkButton, Press } from '@/components/ui/controls';
 import { Sheet } from '@/components/ui/sheet';
 import { useToast } from '@/components/ui/toast';
 import type { LocalFile } from '@/services/api/library';
-import { colors, fonts } from '@/theme/tokens';
+import { caps, colors, fonts, shadows } from '@/theme/tokens';
 
 import { requestErrorText } from './errors';
 import { useUpload } from './queries';
@@ -123,8 +121,8 @@ function AddSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     <Sheet open={open} onClose={close} label="Добавить произведение">
       <View style={styles.head}>
         <View style={{ flex: 1 }}>
+          <Text style={styles.sub}>PDF до 20 стр. · до 10 фото</Text>
           <Text style={styles.h2}>Новое произведение</Text>
-          <Text style={styles.sub}>PDF до 20 страниц или до 10 фото одного произведения</Text>
         </View>
         <IconButton label="Закрыть" onPress={close}>
           <CloseIcon size={18} />
@@ -146,22 +144,19 @@ function AddSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       ) : (
         <View style={styles.opts}>
           <Option
-            icon={<FileIcon color="#fff" />}
-            gradient={['#5B98FF', '#1F4FD8']}
+            icon={<FileIcon color={colors.blue} />}
             title="Выбрать файл"
             sub={`PDF до ${MAX_MB} МБ`}
             onPress={pickFile}
           />
           <Option
-            icon={<CameraIcon color="#fff" />}
-            gradient={['#8AD6FF', '#2B7BEA']}
+            icon={<CameraIcon color={colors.blue} />}
             title="Сфотографировать"
             sub="До 10 снимков по порядку страниц"
             onPress={shoot}
           />
           <Option
-            icon={<GalleryIcon color="#fff" />}
-            gradient={['#3A4A70', colors.ink]}
+            icon={<GalleryIcon color={colors.blue} />}
             title="Выбрать из галереи"
             sub="Фото или снимки экрана с нотами"
             onPress={pickGallery}
@@ -176,7 +171,7 @@ function AddSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
         scale={1}
         style={styles.advBtn}
       >
-        <Text style={styles.advText}>Дополнительные настройки</Text>
+        <Text style={styles.advText}>Дополнительно</Text>
         <View style={{ transform: [{ rotate: adv ? '180deg' : '0deg' }] }}>
           <ChevronDownIcon size={18} color={colors.ink2} />
         </View>
@@ -187,7 +182,7 @@ function AddSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
           layout={LinearTransition}
           style={styles.advIn}
         >
-          <Text style={styles.flabel}>Размер произведения</Text>
+          <Text style={styles.flabel}>Размер такта</Text>
           <View style={styles.chips}>
             {METERS.map((m) => (
               <Chip
@@ -209,98 +204,66 @@ function AddSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 function Option({
   icon,
-  gradient,
   title,
   sub,
   onPress,
 }: {
   icon: React.ReactNode;
-  gradient: [string, string];
   title: string;
   sub: string;
   onPress: () => void;
 }) {
   return (
     <Press accessibilityRole="button" onPress={onPress} scale={0.98} style={styles.opt}>
-      <View style={styles.ico}>
-        <LinearGradient
-          colors={gradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-        {icon}
-      </View>
+      <View style={styles.ico}>{icon}</View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.otitle}>{title}</Text>
         <Text style={styles.osub}>{sub}</Text>
       </View>
-      <ChevronRightIcon size={18} color={colors.ink3} />
     </Press>
   );
 }
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  h2: { fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: -0.4, color: colors.ink },
-  sub: { marginTop: 6, fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.ink2 },
-  opts: { gap: 8, marginTop: 18 },
+  sub: { ...caps(10, 0.24), color: colors.ink3 },
+  h2: { fontFamily: fonts.extrabold, fontSize: 24, letterSpacing: -0.7, color: colors.ink, marginTop: 8 },
+  opts: { gap: 10, marginTop: 18 },
   opt: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    paddingVertical: 10,
-    paddingLeft: 10,
-    paddingRight: 14,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.75)',
-    borderWidth: 1,
-    borderColor: 'rgba(15,25,50,0.06)',
+    height: 68,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    ...shadows.raisedSmall,
   },
   ico: {
-    width: 50,
-    height: 50,
-    borderRadius: 17,
-    overflow: 'hidden',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.bg,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.inset,
   },
-  otitle: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },
-  osub: { fontFamily: fonts.medium, fontSize: 12, color: colors.ink2 },
-  shots: {
-    marginTop: 18,
-    padding: 16,
-    gap: 12,
-    borderRadius: 22,
-    backgroundColor: 'rgba(47,107,255,0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(47,107,255,0.2)',
-  },
+  otitle: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink },
+  osub: { ...caps(10, 0.2), color: colors.ink3 },
+  shots: { marginTop: 18, padding: 16, gap: 12, borderRadius: 18, backgroundColor: colors.blueTint },
   shotsText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
   shotsRow: { flexDirection: 'row', gap: 8 },
   advBtn: {
     height: 48,
-    marginTop: 12,
-    paddingHorizontal: 6,
+    marginTop: 8,
+    paddingHorizontal: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  advText: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink2 },
-  advIn: { paddingHorizontal: 6, paddingTop: 4, paddingBottom: 6 },
-  flabel: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    letterSpacing: 0.96,
-    textTransform: 'uppercase',
-    color: colors.ink3,
-  },
+  advText: { ...caps(11, 0.26), color: colors.ink3 },
+  advIn: { paddingHorizontal: 2, paddingTop: 2, paddingBottom: 6 },
+  flabel: { fontFamily: fonts.medium, fontSize: 14, color: colors.ink2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  hint: {
-    marginTop: 10,
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.ink2,
-  },
+  hint: { marginTop: 10, fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, color: colors.ink2 },
 });

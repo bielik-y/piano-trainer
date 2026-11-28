@@ -92,6 +92,8 @@ export function NotationView({ ref, onMessage, onFailure, onBundleLoaded, scroll
       javaScriptEnabled
       scrollEnabled={scroll}
       bounces={false}
+      // Один жест — одна ось: лента не дрожит по вертикали, колонка строк — по горизонтали.
+      directionalLockEnabled
       overScrollMode="never"
       showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={false}

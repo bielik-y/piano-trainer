@@ -1,7 +1,6 @@
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   runOnJS,
@@ -14,14 +13,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/theme/tokens';
 
 const EASE = Easing.bezier(0.2, 0.9, 0.2, 1);
-const WIDTH = 352;
+const WIDTH = 340;
 const HIDDEN = WIDTH + 80;
 
 type Props = { open: boolean; onClose: () => void; label: string; children: React.ReactNode };
 
 /**
- * Правая панель для широкого экрана (горизонтальные «Ноты»): та же стеклянная «шторка», что и снизу,
- * но въезжает справа, 352 pt, скругление 32. Закрывается тапом по скриму или из кода (open = false).
+ * Правая панель горизонтальных «Нот»: молочная, 340 pt, скругление 28, внутри безопасной зоны.
+ * Закрывается тапом по затемнению, свайпом вправо (за полоску слева или по панели) или из кода.
  */
 export function SidePanel({ open, onClose, label, children }: Props) {
   const insets = useSafeAreaInsets();
@@ -34,15 +33,26 @@ export function SidePanel({ open, onClose, label, children }: Props) {
   useEffect(() => {
     if (!mounted) return;
     if (open) {
-      x.value = withTiming(0, { duration: 550, easing: EASE });
-      scrim.value = withTiming(1, { duration: 400 });
+      x.value = withTiming(0, { duration: 500, easing: EASE });
+      scrim.value = withTiming(1, { duration: 350 });
     } else {
-      scrim.value = withTiming(0, { duration: 350 });
-      x.value = withTiming(HIDDEN, { duration: 450, easing: EASE }, (done) => {
+      scrim.value = withTiming(0, { duration: 300 });
+      x.value = withTiming(HIDDEN, { duration: 400, easing: EASE }, (done) => {
         if (done) runOnJS(setMounted)(false);
       });
     }
   }, [open, mounted, x, scrim]);
+
+  const pan = Gesture.Pan()
+    .activeOffsetX(10)
+    .failOffsetY([-14, 14])
+    .onUpdate((e) => {
+      x.value = Math.max(0, e.translationX);
+    })
+    .onEnd((e) => {
+      if (e.translationX > 80 || e.velocityX > 700) runOnJS(onClose)();
+      else x.value = withTiming(0, { duration: 300, easing: EASE });
+    });
 
   const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const scrimStyle = useAnimatedStyle(() => ({ opacity: scrim.value }));
@@ -55,53 +65,50 @@ export function SidePanel({ open, onClose, label, children }: Props) {
           accessibilityLabel="Закрыть"
           onPress={onClose}
           style={[StyleSheet.absoluteFill, styles.scrim]}
-        >
-          <BlurView intensity={12} tint="light" style={StyleSheet.absoluteFill} />
-        </Pressable>
+        />
       </Animated.View>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.anchor}
         pointerEvents="box-none"
       >
-        <Animated.View
-          accessibilityViewIsModal
-          accessibilityLabel={label}
-          style={[
-            styles.panel,
-            {
-              marginTop: Math.max(insets.top, 8),
-              marginBottom: Math.max(insets.bottom, 8),
-              marginRight: Math.max(insets.right, 8),
-            },
-            panelStyle,
-          ]}
-        >
-          <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
-          <LinearGradient
-            colors={['rgba(255,255,255,0.88)', 'rgba(244,246,251,0.94)']}
-            style={StyleSheet.absoluteFill}
-          />
-          {children}
-        </Animated.View>
+        <GestureDetector gesture={pan}>
+          <Animated.View
+            accessibilityViewIsModal
+            accessibilityLabel={label}
+            style={[
+              styles.panel,
+              {
+                marginTop: Math.max(insets.top, 10),
+                marginBottom: Math.max(insets.bottom, 10) + 2,
+                marginRight: Math.max(insets.right, 10),
+              },
+              panelStyle,
+            ]}
+          >
+            <View style={styles.grip} accessibilityElementsHidden>
+              <View style={styles.gripBar} />
+            </View>
+            <View style={{ flex: 1 }}>{children}</View>
+          </Animated.View>
+        </GestureDetector>
       </KeyboardAvoidingView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scrim: { backgroundColor: 'rgba(20,30,60,0.2)' },
+  scrim: { backgroundColor: 'rgba(40,32,20,0.16)' },
   anchor: { flex: 1, alignItems: 'flex-end' },
   panel: {
     flex: 1,
     width: WIDTH,
-    borderRadius: 32,
+    flexDirection: 'row',
+    borderRadius: 28,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#fff',
-    shadowColor: colors.shadow,
-    shadowOpacity: 0.2,
-    shadowRadius: 30,
-    shadowOffset: { width: -20, height: 0 },
+    backgroundColor: colors.bg,
+    boxShadow: '-14px 0px 40px rgba(120,105,85,0.25)',
   },
+  grip: { width: 20, alignItems: 'center', justifyContent: 'center' },
+  gripBar: { width: 5, height: 40, borderRadius: 3, backgroundColor: 'rgba(60,50,35,0.2)' },
 });

@@ -156,3 +156,45 @@ export function PlayIcon({ size = 16, color = '#fff' }: IconProps) {
     </Svg>
   );
 }
+
+export const SearchIcon = (p: IconProps) => (
+  <Stroke {...p}>
+    <Circle cx={11} cy={11} r={7} />
+    <Path d="M20 20l-3.5-3.5" />
+  </Stroke>
+);
+
+/** Ноты: две восьмые. */
+export const NotesIcon = (p: IconProps) => (
+  <Stroke {...p}>
+    <Path d="M9 18V5l11-2v13" />
+    <Circle cx={6} cy={18} r={3} />
+    <Circle cx={17} cy={16} r={3} />
+  </Stroke>
+);
+
+export const ChevronUpIcon = (p: IconProps) => (
+  <Stroke strokeWidth={2} {...p}>
+    <Path d="M5 15l7-7 7 7" />
+  </Stroke>
+);
+
+/** Лента: двойная стрелка вправо — «ехать». Удержание плавно двигает ноты, нажатие сдвигает на такт. */
+export const DoubleChevronRightIcon = (p: IconProps) => (
+  <Stroke strokeWidth={2} {...p}>
+    <Path d="M5 6l6 6-6 6M12 6l6 6-6 6" />
+  </Stroke>
+);
+
+export const DoubleChevronLeftIcon = (p: IconProps) => (
+  <Stroke strokeWidth={2} {...p}>
+    <Path d="M11 6l-6 6 6 6M18 6l-6 6 6 6" />
+  </Stroke>
+);
+
+/** «К началу пьесы»: черта и стрелка влево. */
+export const ToStartIcon = (p: IconProps) => (
+  <Stroke strokeWidth={2} {...p}>
+    <Path d="M6 5v14M18 6l-8 6 8 6" />
+  </Stroke>
+);

@@ -22,6 +22,9 @@ export const keys = {
   upload: ['upload'] as const,
 };
 
+/** Пьесы в окне «Отменить» после удаления: id → таймер отправки на сервер. */
+const pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>();
+
 const isActive = (job: OmrJob) => job.status === 'queued' || job.status === 'processing';
 
 export function usePieces() {
@@ -68,6 +71,8 @@ export type LibraryCard = {
   hue: number;
   title: string;
   composer: string;
+  /** Автор известен; иначе в строке «Автор не указан · Указать». */
+  hasComposer: boolean;
   status: CardStatus;
   measureCount: number;
   errorCount: number;
@@ -82,6 +87,7 @@ export function pieceCard(p: Piece): LibraryCard {
     hue: p.hue,
     title: p.title,
     composer: p.composer ?? 'Автор не указан',
+    hasComposer: Boolean(p.composer),
     status: p.openedAt === null ? 'new' : null,
     measureCount: p.measureCount,
     errorCount: p.suspiciousMeasures.length,
@@ -100,6 +106,7 @@ export function jobCard(job: OmrJob): LibraryCard {
     composer: failed
       ? (job.result?.composer ?? 'Автор не определён')
       : 'Название и автор определятся при распознавании',
+    hasComposer: true,
     status: failed ? 'failed' : 'digitizing',
     measureCount: 0,
     errorCount: 0,
@@ -121,6 +128,7 @@ function uploadCard(id: number, vars: UploadVars | undefined): LibraryCard {
       ? pdf.name.replace(/\.pdf$/i, '')
       : `Снимки · ${n} ${pl(n, 'страница', 'страницы', 'страниц')}`,
     composer: 'Название и автор определятся при распознавании',
+    hasComposer: true,
     status: 'digitizing',
     measureCount: 0,
     errorCount: 0,
@@ -143,7 +151,9 @@ export function useLibrary() {
       .filter((j) => j.status !== 'cancelled')
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(jobCard);
+    // Пьесы, удаление которых ещё можно отменить, не показываем, даже если сервер их вернул.
     const ready = [...(pieces.data ?? [])]
+      .filter((p) => !pendingDeletes.has(p.id))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(pieceCard);
     return [...uploading.map((u) => uploadCard(u.id, u.vars)), ...jobs, ...ready];
@@ -205,6 +215,44 @@ export function useDeletePiece() {
     onSuccess: (_, id) =>
       client.setQueryData<Piece[]>(keys.pieces, (old) => old?.filter((p) => p.id !== id)),
   });
+}
+
+/**
+ * Мягкое удаление с «Отменить»: пьеса сразу пропадает из списка, а на сервер запрос уходит,
+ * только если за время тоста (4,5 с) удаление не отменили. Отмена возвращает пьесу на место.
+ */
+export const UNDO_MS = 4500;
+
+export function useSoftDelete() {
+  const client = useQueryClient();
+  return {
+    remove(piece: Piece, onError: (e: unknown) => void) {
+      const before = client.getQueryData<Piece[]>(keys.pieces) ?? [];
+      const index = before.findIndex((p) => p.id === piece.id);
+      client.setQueryData<Piece[]>(keys.pieces, (old) => old?.filter((p) => p.id !== piece.id));
+      const restore = () =>
+        client.setQueryData<Piece[]>(keys.pieces, (old) => {
+          const list = (old ?? []).filter((p) => p.id !== piece.id);
+          list.splice(Math.max(0, index), 0, piece);
+          return list;
+        });
+      pendingDeletes.set(
+        piece.id,
+        setTimeout(() => {
+          pendingDeletes.delete(piece.id);
+          deletePiece(piece.id).catch((e: unknown) => {
+            restore();
+            onError(e);
+          });
+        }, UNDO_MS),
+      );
+      return () => {
+        clearTimeout(pendingDeletes.get(piece.id));
+        pendingDeletes.delete(piece.id);
+        restore();
+      };
+    },
+  };
 }
 
 export function useMarkOpened() {

@@ -1,41 +1,62 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { caps, colors, fonts } from '@/theme/tokens';
 
-const ToastContext = createContext<(message: string) => void>(() => {});
+type ToastAction = { label: string; onPress: () => void };
+type Show = (message: string, action?: ToastAction, durationMs?: number) => void;
 
-/** Короткое сообщение внизу экрана: чёрная пилюля на 2,4 с. */
+const ToastContext = createContext<Show>(() => {});
+
+/** Короткое сообщение внизу экрана: тёмная плашка на 2,4 с; с действием («Отменить») — дольше. */
 export function useToast() {
   return useContext(ToastContext);
 }
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; action?: ToastAction; id: number } | null>(
+    null,
+  );
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const insets = useSafeAreaInsets();
 
-  const show = useCallback((text: string) => {
+  const show = useCallback<Show>((message, action, durationMs) => {
     clearTimeout(timer.current);
-    setMessage(text);
-    timer.current = setTimeout(() => setMessage(null), 2400);
+    setToast({ message, action, id: Date.now() });
+    timer.current = setTimeout(() => setToast(null), durationMs ?? (action ? 4500 : 2400));
   }, []);
 
   return (
     <ToastContext.Provider value={show}>
       {children}
-      {message ? (
+      {toast ? (
         <Animated.View
-          key={message}
+          key={toast.id}
           entering={FadeInDown.duration(300)}
           exiting={FadeOutDown.duration(300)}
-          pointerEvents="none"
+          pointerEvents="box-none"
           accessibilityLiveRegion="polite"
-          style={[styles.toast, { bottom: insets.bottom + 110 }]}
+          style={[styles.wrap, { bottom: insets.bottom + 110 }]}
         >
-          <Text style={styles.text}>{message}</Text>
+          <View style={styles.toast} pointerEvents={toast.action ? 'auto' : 'none'}>
+            <Text style={styles.text}>{toast.message}</Text>
+            {toast.action ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => {
+                  clearTimeout(timer.current);
+                  toast.action?.onPress();
+                  setToast(null);
+                }}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>{toast.action.label}</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </Animated.View>
       ) : null}
     </ToastContext.Provider>
@@ -43,15 +64,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  wrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   toast: {
-    position: 'absolute',
-    alignSelf: 'center',
-    maxWidth: 340,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 52,
+    maxWidth: 380,
+    paddingVertical: 10,
+    paddingLeft: 18,
+    paddingRight: 8,
+    borderRadius: 18,
     backgroundColor: colors.ink,
-    ...shadows.ink,
+    boxShadow: '0px 12px 28px rgba(20,20,20,0.25)',
   },
-  text: { color: '#fff', fontFamily: fonts.semibold, fontSize: 13, textAlign: 'center' },
+  text: { flexShrink: 1, color: '#fff', fontFamily: fonts.medium, fontSize: 14, paddingRight: 10 },
+  action: { height: 40, paddingHorizontal: 12, borderRadius: 12, justifyContent: 'center' },
+  actionText: { ...caps(11, 0.2), fontFamily: fonts.bold, color: '#9DB4F5' },
 });
