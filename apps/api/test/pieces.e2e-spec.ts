@@ -1,7 +1,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { Piece, PieceList } from '@piano/contracts';
+import { coverFromHue, Piece, PieceList } from '@piano/contracts';
 import {
   PNG,
   byText,
@@ -95,6 +95,7 @@ describe('Библиотека (e2e)', () => {
 
       const piece = Piece.parse((await request('POST', '/v1/pieces/from-omr', { jobId })).json());
       expect(piece.hue).toBe(job.hue);
+      expect(piece.cover).toEqual(coverFromHue(job.hue));
       expect(piece.openedAt).toBeNull();
       expect(piece.timeSignatureChanges).toEqual([{ index: 1, number: '2', timeSignature: '5/4' }]);
       expect(piece.suspiciousMeasures).toEqual([
@@ -204,6 +205,15 @@ describe('Библиотека (e2e)', () => {
     expect(noComposer.json()).toMatchObject({ title: 'Соната №14', composer: null });
     const empty = await request('PATCH', `/v1/pieces/${piece.id}`, {});
     expect(empty.statusCode).toBe(400);
+
+    const cover = { kind: 'horizon', tint: 'terracotta' };
+    const recolored = await request('PATCH', `/v1/pieces/${piece.id}`, { cover });
+    expect(recolored.json()).toMatchObject({ cover, title: 'Соната №14', hue: piece.hue });
+    expect((await request('GET', `/v1/pieces/${piece.id}`)).json().cover).toEqual(cover);
+    const unknownTint = await request('PATCH', `/v1/pieces/${piece.id}`, {
+      cover: { kind: 'horizon', tint: 'neon' },
+    });
+    expect(unknownTint.statusCode).toBe(400);
 
     expect((await request('DELETE', `/v1/pieces/${piece.id}`)).statusCode).toBe(204);
     expect((await request('DELETE', `/v1/pieces/${piece.id}`)).statusCode).toBe(204);

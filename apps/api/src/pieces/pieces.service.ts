@@ -107,6 +107,7 @@ export class PiecesService {
       {
         title: body.title,
         composer: body.composer === undefined ? undefined : body.composer || null,
+        cover: body.cover,
       },
       new Date().toISOString(),
     );
@@ -178,6 +179,7 @@ function toPiece(record: PieceRecord): Piece {
     timeSignatureSource: record.timeSignatureSource,
     timeSignatureChanges: record.timeSignatureChanges,
     hue: record.hue,
+    cover: record.cover,
     keyFifths: record.keyFifths,
     tempoText: record.tempoText,
     tempoBpm: record.tempoBpm,

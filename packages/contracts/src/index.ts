@@ -233,6 +233,42 @@ export const OMR_LIMITS = {
 
 // --- Библиотека ---
 
+/** Сюжет обложки «Мягкого звука» (холст, «Обложки — палитра»): Сфера, Утро, Тишина, Горизонт, Закат, Мягче. */
+export const CoverKind = z.enum(['still', 'morning', 'quiet', 'horizon', 'falling', 'softer']);
+export type CoverKind = z.infer<typeof CoverKind>;
+
+/** Цвет обложки — один из 10 оттенков палитры. */
+export const CoverTint = z.enum([
+  'cobalt',
+  'deep',
+  'sky',
+  'periwinkle',
+  'lavender',
+  'rose',
+  'terracotta',
+  'gold',
+  'pine',
+  'sage',
+]);
+export type CoverTint = z.infer<typeof CoverTint>;
+
+export const PieceCover = z
+  .object({ kind: CoverKind, tint: CoverTint })
+  .meta({ id: 'PieceCover', description: 'Обложка произведения: сюжет и цвет' });
+export type PieceCover = z.infer<typeof PieceCover>;
+
+/**
+ * Обложка по умолчанию из случайного оттенка `hue` (0–359), заданного при загрузке: сюжет — по
+ * шестидесяткам (как было до выбора обложки), цвет — `hue % 10`. Все 60 пар равновероятны.
+ */
+export function coverFromHue(hue: number): PieceCover {
+  const h = ((Math.round(hue) % 360) + 360) % 360;
+  return {
+    kind: CoverKind.options[Math.floor(h / 60) % CoverKind.options.length]!,
+    tint: CoverTint.options[h % CoverTint.options.length]!,
+  };
+}
+
 export const PieceSourceKind = z.enum(['musicxml', 'mxl', 'omr']).meta({
   description: 'musicxml/mxl — файл загружен как есть; omr — распознан из PDF или фото',
 });
@@ -260,6 +296,8 @@ export const Piece = z
     timeSignatureChanges: z.array(TimeSignatureChange),
     /** Оттенок сферы-обложки, 0–359: постоянный, тот же, что у задачи распознавания. */
     hue: z.number().int().min(0).max(359),
+    /** Обложка: при создании — `coverFromHue(hue)`, дальше пользователь может выбрать свою. */
+    cover: PieceCover,
     keyFifths: z.number().int().nullable(),
     tempoText: z.string().nullable(),
     tempoBpm: z.number().int().positive().nullable(),
@@ -306,9 +344,13 @@ export type CreatePieceFromOmr = z.infer<typeof CreatePieceFromOmr>;
 
 /** Тело `PATCH /v1/pieces/:id`: меняются только переданные поля. */
 export const UpdatePiece = z
-  .object({ title: PieceTitle.optional(), composer: PieceComposer.optional() })
-  .refine((v) => v.title !== undefined || v.composer !== undefined, {
-    message: 'Передайте title или composer',
+  .object({
+    title: PieceTitle.optional(),
+    composer: PieceComposer.optional(),
+    cover: PieceCover.optional(),
+  })
+  .refine((v) => v.title !== undefined || v.composer !== undefined || v.cover !== undefined, {
+    message: 'Передайте title, composer или cover',
   })
   .meta({ id: 'UpdatePiece' });
 export type UpdatePiece = z.infer<typeof UpdatePiece>;

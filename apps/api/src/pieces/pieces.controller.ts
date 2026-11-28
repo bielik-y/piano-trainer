@@ -126,8 +126,10 @@ export class PiecesController {
   @Patch(':id')
   @PIECE_ID
   @ApiOperation({
-    summary: 'Переименовать',
-    description: 'Меняет title и/или composer. composer = null или пустая строка — без автора.',
+    summary: 'Изменить название, автора или обложку',
+    description:
+      'Меняет только переданные поля: title, composer, cover. composer = null или пустая ' +
+      'строка — без автора. cover — сюжет и цвет обложки из палитры.',
   })
   @ApiBody({ schema: schemaRef('UpdatePiece') })
   @ApiOkResponse({ schema: schemaRef('Piece') })

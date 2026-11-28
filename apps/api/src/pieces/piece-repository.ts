@@ -1,10 +1,14 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { z } from 'zod';
 import {
+  CoverKind,
+  CoverTint,
+  coverFromHue,
   PieceSourceKind,
   SuspiciousMeasure,
   TimeSignatureChange,
   TimeSignatureSource,
+  type PieceCover,
 } from '@piano/contracts';
 
 /** Запись пьесы в хранилище (без ссылок — их добавляет сервис). */
@@ -24,6 +28,8 @@ export interface PieceRecord {
   timeSignatureSource: TimeSignatureSource | null;
   timeSignatureChanges: TimeSignatureChange[];
   hue: number;
+  /** Обложка: выбранная пользователем или по умолчанию из hue. */
+  cover: PieceCover;
   keyFifths: number | null;
   tempoText: string | null;
   tempoBpm: number | null;
@@ -34,9 +40,10 @@ export interface PieceRecord {
   lastPracticedAt: string | null;
 }
 
+/** Новая пьеса: обложка — по умолчанию из hue. */
 export type NewPiece = Omit<
   PieceRecord,
-  'updatedAt' | 'deletedAt' | 'openedAt' | 'lastPracticedAt'
+  'updatedAt' | 'deletedAt' | 'openedAt' | 'lastPracticedAt' | 'cover'
 >;
 
 export interface PieceQuery {
@@ -55,6 +62,7 @@ export interface PiecePatch {
   composer?: string | null;
   deletedAt?: string | null;
   openedAt?: string;
+  cover?: PieceCover;
 }
 
 /**
@@ -85,6 +93,8 @@ const Row = z.object({
   time_signature_source: TimeSignatureSource.nullable(),
   time_signature_changes: z.string(),
   hue: z.number(),
+  cover_kind: CoverKind.nullable(),
+  cover_tint: CoverTint.nullable(),
   key_fifths: z.number().nullable(),
   tempo_text: z.string().nullable(),
   tempo_bpm: z.number().nullable(),
@@ -114,6 +124,10 @@ function toRecord(raw: unknown): PieceRecord {
       .array(TimeSignatureChange)
       .parse(JSON.parse(row.time_signature_changes)),
     hue: row.hue,
+    cover:
+      row.cover_kind && row.cover_tint
+        ? { kind: row.cover_kind, tint: row.cover_tint }
+        : coverFromHue(row.hue),
     keyFifths: row.key_fifths,
     tempoText: row.tempo_text,
     tempoBpm: row.tempo_bpm,
@@ -223,6 +237,12 @@ export class SqlitePieceRepository extends PieceRepository {
          WHERE id = ?`,
       )
       .run(title, composer, searchText(title, composer), deletedAt, openedAt, at, id);
+    if (patch.cover) {
+      // Отдельно: пока обложку не выбирали, колонки пустые и обложка выводится из hue.
+      this.db
+        .prepare('UPDATE pieces SET cover_kind = ?, cover_tint = ? WHERE id = ?')
+        .run(patch.cover.kind, patch.cover.tint, id);
+    }
     return this.get(id);
   }
 }
