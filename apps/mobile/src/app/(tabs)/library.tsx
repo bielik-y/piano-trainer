@@ -24,6 +24,9 @@ import { caps, colors, fonts, shadows, type } from '@/theme/tokens';
 
 type Filter = 'all' | 'new' | 'errors' | 'working';
 
+/** Обложка пустой библиотеки — кобальтовая «Сфера», как на холсте. */
+const EMPTY_COVER = { kind: 'still', tint: 'cobalt' } as const;
+
 const FILTERS: { value: Filter; label: string; test: (c: LibraryCard) => boolean }[] = [
   { value: 'all', label: 'Все', test: () => true },
   { value: 'new', label: 'Новое', test: (c) => c.status === 'new' },
@@ -95,7 +98,7 @@ export default function LibraryScreen() {
           </View>
         ) : empty ? (
           <View style={styles.empty}>
-            <Cover hue={0} size={220} radius={32} style={styles.hero} />
+            <Cover cover={EMPTY_COVER} size={220} radius={32} style={styles.hero} />
             <Text style={styles.eyebrow}>Пока пусто</Text>
             <Text style={styles.emptyTitle}>Здесь будут ваши ноты</Text>
             <Text style={styles.emptyText}>

@@ -85,6 +85,13 @@ export const EditIcon = (p: IconProps) => (
   </Stroke>
 );
 
+/** «Случайно» в выборе обложки: перекрещённые стрелки. */
+export const ShuffleIcon = (p: IconProps) => (
+  <Stroke {...p}>
+    <Path d="M3 7h3.5c4.5 0 6.5 10 11 10H21M3 17h3.5c1.8 0 3.1-1.6 4.2-3.6M13.3 9.6C14.4 8 15.7 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3" />
+  </Stroke>
+);
+
 export const TrashIcon = (p: IconProps) => (
   <Stroke strokeWidth={2} {...p}>
     <Path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />

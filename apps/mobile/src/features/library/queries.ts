@@ -1,4 +1,11 @@
-import type { OmrJob, Piece, TimeSignatureChoice, UpdatePiece } from '@piano/contracts';
+import {
+  coverFromHue,
+  type OmrJob,
+  type Piece,
+  type PieceCover,
+  type TimeSignatureChoice,
+  type UpdatePiece,
+} from '@piano/contracts';
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 
@@ -68,7 +75,7 @@ export type LibraryCard = {
   key: string;
   /** Параметр страницы произведения: id пьесы или job:<id>. */
   route: string;
-  hue: number;
+  cover: PieceCover;
   title: string;
   composer: string;
   /** Автор известен; иначе в строке «Автор не указан · Указать». */
@@ -84,7 +91,7 @@ export function pieceCard(p: Piece): LibraryCard {
   return {
     key: p.id,
     route: p.id,
-    hue: p.hue,
+    cover: p.cover,
     title: p.title,
     composer: p.composer ?? 'Автор не указан',
     hasComposer: Boolean(p.composer),
@@ -101,7 +108,8 @@ export function jobCard(job: OmrJob): LibraryCard {
   return {
     key: job.id,
     route: `job:${job.id}`,
-    hue: job.hue,
+    // Та же обложка, что получит пьеса из этой задачи.
+    cover: coverFromHue(job.hue),
     title: jobTitle(job),
     composer: failed
       ? (job.result?.composer ?? 'Автор не определён')
@@ -115,6 +123,9 @@ export function jobCard(job: OmrJob): LibraryCard {
   };
 }
 
+/** Пока файл загружается, случайного оттенка ещё нет: нейтральная кобальтовая «Сфера». */
+const UPLOAD_COVER: PieceCover = { kind: 'still', tint: 'cobalt' };
+
 /** Файл ещё отправляется на сервер: задачи пока нет, но карточка «Оцифровка» уже видна. */
 function uploadCard(id: number, vars: UploadVars | undefined): LibraryCard {
   const files = vars?.files ?? [];
@@ -123,7 +134,7 @@ function uploadCard(id: number, vars: UploadVars | undefined): LibraryCard {
   return {
     key: `upload-${id}`,
     route: '',
-    hue: 215,
+    cover: UPLOAD_COVER,
     title: pdf
       ? pdf.name.replace(/\.pdf$/i, '')
       : `Снимки · ${n} ${pl(n, 'страница', 'страницы', 'страниц')}`,
@@ -205,6 +216,29 @@ export function useRenamePiece() {
   return useMutation({
     mutationFn: (v: { id: string; body: UpdatePiece }) => updatePiece(v.id, v.body),
     onSuccess: (piece) => client.setQueryData<Piece[]>(keys.pieces, replacePiece(piece)),
+  });
+}
+
+/**
+ * Смена обложки: в кэше сразу, на сервер — следом. Ошибка возвращает прежнюю обложку
+ * (если её за это время не сменили ещё раз) и показывает тост через onError.
+ */
+export function useSetCover({ onError }: { onError: (error: unknown) => void }) {
+  const client = useQueryClient();
+  const setCover = (id: string, cover: PieceCover) =>
+    client.setQueryData<Piece[]>(keys.pieces, (old) =>
+      old?.map((p) => (p.id === id ? { ...p, cover } : p)),
+    );
+  return useMutation({
+    mutationFn: (v: { id: string; cover: PieceCover; before: PieceCover }) =>
+      updatePiece(v.id, { cover: v.cover }),
+    onMutate: (v) => setCover(v.id, v.cover),
+    onSuccess: (piece) => client.setQueryData<Piece[]>(keys.pieces, replacePiece(piece)),
+    onError: (e, v) => {
+      const now = client.getQueryData<Piece[]>(keys.pieces)?.find((p) => p.id === v.id)?.cover;
+      if (now?.kind === v.cover.kind && now.tint === v.cover.tint) setCover(v.id, v.before);
+      onError(e);
+    },
   });
 }
 

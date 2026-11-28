@@ -41,7 +41,7 @@ export function PieceCard({ card }: { card: LibraryCard }) {
         style={styles.link}
       >
         <Cover
-          hue={card.hue}
+          cover={card.cover}
           size={56}
           radius={12}
           gray={card.errorCount > 0 || card.status === 'failed'}

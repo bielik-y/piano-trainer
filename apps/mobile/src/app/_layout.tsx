@@ -60,7 +60,8 @@ export default function RootLayout() {
         persistOptions={{
           persister,
           maxAge: 7 * DAY,
-          buster: 'v1',
+          // v2: у пьесы появилось поле cover — кэш без него сбрасывается.
+          buster: 'v2',
           // MusicXML пьес большой: держим его только в памяти, в AsyncStorage пишем одну библиотеку.
           dehydrateOptions: {
             shouldDehydrateQuery: (query) =>

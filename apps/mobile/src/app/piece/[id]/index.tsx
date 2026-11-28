@@ -1,4 +1,4 @@
-import type { OmrJob, Piece } from '@piano/contracts';
+import { coverFromHue, type OmrJob, type Piece } from '@piano/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -26,6 +26,7 @@ import { IconButton, InkButton, Press, ProgressBar, Tag } from '@/components/ui/
 import { Cover } from '@/components/ui/cover';
 import { Sheet } from '@/components/ui/sheet';
 import { useToast } from '@/components/ui/toast';
+import { CoverPicker } from '@/features/library/cover-picker';
 import { requestErrorText } from '@/features/library/errors';
 import { measureIssueText } from '@/features/library/measure-issues';
 import {
@@ -185,6 +186,7 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
   const softDelete = useSoftDelete();
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(startRename);
+  const [picking, setPicking] = useState(false);
   // «Новое» видно на этом открытии, а на сервере сразу отмечаем, что пьесу открыли.
   const [wasNew] = useState(piece.openedAt === null);
   const marked = useRef(false);
@@ -223,7 +225,21 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headRow}>
-          <Cover hue={piece.hue} size={76} radius={18} gray={ec > 0} style={styles.cover} />
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel="Изменить обложку"
+            onPress={() => {
+              setMenu(false);
+              api.expand();
+              setPicking(true);
+            }}
+            scale={0.95}
+          >
+            <Cover cover={piece.cover} size={76} radius={18} gray={ec > 0} style={styles.cover} />
+            <View style={styles.coverEdit}>
+              <EditIcon size={13} strokeWidth={2.2} />
+            </View>
+          </Press>
           <View style={{ flex: 1, minWidth: 0 }}>
             {wasNew ? (
               <View style={{ marginBottom: 8 }}>
@@ -324,6 +340,7 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
         </View>
       ) : null}
       <RenameSheet piece={piece} open={renaming} onClose={() => setRenaming(false)} />
+      <CoverPicker piece={piece} open={picking} onClose={() => setPicking(false)} />
     </>
   );
 }
@@ -359,7 +376,7 @@ function JobView({ job, api }: { job: OmrJob; api: SheetApi }) {
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
       <View style={styles.headRow}>
-        <Cover hue={job.hue} size={76} radius={18} gray={failed} style={styles.cover} />
+        <Cover cover={coverFromHue(job.hue)} size={76} radius={18} gray={failed} style={styles.cover} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ marginBottom: 8 }}>
             <Tag status={failed ? 'failed' : 'digitizing'} />
@@ -510,6 +527,19 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 24 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   cover: { boxShadow: '3px 4px 10px rgba(165,152,132,0.35)' },
+  /** Карандаш на углу обложки: по тапу — выбор сюжета и цвета. */
+  coverEdit: {
+    position: 'absolute',
+    right: -6,
+    bottom: -6,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.raisedSmall,
+  },
   title: { ...type.pageTitle, color: colors.ink },
   author: { ...caps(10, 0.2), color: colors.ink3, marginTop: 7 },
   stats: { flexDirection: 'row', gap: 8, marginTop: 18, marginBottom: 14 },
