@@ -1,16 +1,14 @@
 /**
  * Точка входа бандла WebView: Verovio рисует страницы по сообщениям моста (src/protocol.ts).
- * Четыре режима (ViewMode в src/paging.ts):
- * pages — страницы по 1–2 такта, соседние рисуются заранее, смена страницы сдвигом 550 мс;
+ * Три режима (ViewMode в src/paging.ts):
+ * pages — страницы по 1–3 такта, соседние рисуются заранее, смена страницы сдвигом 550 мс;
  * column — вертикальная колонка строк, строки рисуются по мере прокрутки;
- * window — вся пьеса лентой, окна по 1,5 такта с закреплённым ключом (src/ribbon.ts);
- * ribbon — та же лента со свободной горизонтальной прокруткой.
+ * ribbon — вся пьеса лентой со свободной горизонтальной прокруткой (src/ribbon.ts).
  */
-import { readMeasures } from '@piano/score-core';
+import { readMeasures, type MeasureInfo } from '@piano/score-core';
 import { VerovioToolkit } from 'verovio/esm';
 import createVerovioModule from 'verovio/wasm';
 import {
-  effectivePerScreen,
   pageCount,
   pageForMeasure,
   pageRange,
@@ -21,24 +19,20 @@ import {
   type PerScreen,
   type ViewMode,
 } from './paging';
-import {
-  isPinnedVisible,
-  scrollLeftForMeasure,
-  visibleBars,
-  visibleInWindow,
-  windowCount,
-  windowForMeasure,
-  windowLeft,
-  type Bar,
-} from './ribbon';
+import { autoScrollStep, scrollLeftForMeasure, visibleBars, type Bar } from './ribbon';
+import { atScale, fitScale, widestPages, type ScoreMetrics } from './fit';
 import type { HostToViewMessage, RenderedTimings, ViewToHostMessage } from './protocol';
 import {
   DEFAULT_SCALE,
+  PAGE_MARGIN,
+  SPACING_STAFF,
   applyLayout,
+  applyMeasureLayout,
   fixPageHeight,
   removeSideMargins,
   prepareMusicXml,
   renderMeasures,
+  systemCount,
   type Layout,
 } from './render';
 
@@ -63,6 +57,13 @@ interface PageLayout extends Layout {
   flip: Flip;
   mode: ViewMode;
   reduceMotion: boolean;
+  /** Что прислал экран: масштаб (нижняя граница подбора) и высота области нот. */
+  requested: { scale: number; heightPx?: number };
+  /**
+   * Режим страниц: верхняя линия верхнего стана на одной высоте на всех страницах и одна высота страницы
+   * на всю пьесу — при листании станы не прыгают (fit.ts, ScoreMetrics).
+   */
+  align: { staffTopPx: number; heightPx: number } | null;
 }
 
 interface CachedPage {
@@ -73,7 +74,25 @@ interface CachedPage {
 
 let toolkit: VerovioToolkit | null = null;
 let measureCount = 0;
+/** Номер и размер каждого такта: для подписей строк и чтобы не повторять размер в начале страницы. */
+let measureInfos: MeasureInfo[] = [];
+
+/**
+ * Размер печатается в начале страницы или строки, только если он там меняется (docs/REDESIGN.md §5а):
+ * иначе «4/4» на каждой строке читается как смена размера. Текущий размер всегда виден в шапке экрана.
+ */
+function hideRepeatedMeter(el: Element | null, first: number) {
+  if (!el || first <= 0) return;
+  const cur = measureInfos[first]?.timeSig;
+  const prev = measureInfos[first - 1]?.timeSig;
+  if (!cur || !prev || cur.beats !== prev.beats || cur.beatType !== prev.beatType) return;
+  el.querySelector('g.measure')
+    ?.querySelectorAll<SVGGElement>('g.meterSig')
+    .forEach((g) => g.setAttribute('visibility', 'hidden'));
+}
 let layout: PageLayout | null = null;
+/** Замеры пьесы для подбора масштаба: undefined — ещё не мерили, null — не получилось (масштаб как прислан). */
+let metrics: ScoreMetrics | null | undefined;
 /** Меняется при каждой новой раскладке и загрузке: устаревшая предрисовка по нему останавливается. */
 let epoch = 0;
 let currentPage = 0;
@@ -122,11 +141,11 @@ function show(page: number) {
   remember(page, entry);
 
   const domStarted = performance.now();
-  const heightPx = placePage(entry.svg, Math.sign(page - currentPage));
+  const range = pageRange(page, measureCount, perScreen);
+  const heightPx = placePage(entry.svg, Math.sign(page - currentPage), range.first);
   const domMs = Math.round(performance.now() - domStarted);
 
   currentPage = page;
-  const range = pageRange(page, measureCount, perScreen);
   const timings: RenderedTimings = {
     layoutMs: hit ? 0 : entry.layoutMs,
     svgMs: hit ? 0 : entry.svgMs,
@@ -139,6 +158,7 @@ function show(page: number) {
     toMeasure: range.last,
     renderMs: Math.round(performance.now() - started),
     heightPx,
+    scale: requireLayout().scale,
     timings,
   });
   post({ type: 'position', page, pageCount: count, firstMeasure: range.first, lastMeasure: range.last });
@@ -167,6 +187,238 @@ function schedulePrefetch() {
     setTimeout(step, 0);
   };
   setTimeout(step, 30);
+}
+
+// ───────────────────────── масштаб под пьесу (fit.ts) ─────────────────────────
+
+/** Масштаб замеров; размеры на другом масштабе пересчитываются пропорционально. */
+const MEASURE_SCALE = 40;
+/** Крупнее этого не бывает (у редких пьес ограничивает высота экрана), мельче — не делаем. */
+const MAX_SCALE = 100;
+const MIN_SCALE = 24;
+/** Три такта в строке на узком вертикальном экране: мельче этого не делаем. */
+const MIN_COLUMN_SCALE = 14;
+
+/** Центр линии нотоносца по вертикали, px. */
+const lineY = (r: DOMRect) => r.top + r.height / 2;
+
+/**
+ * Раскладывает пьесу одной строкой без растяжения и меряет её в скрытом контейнере: естественную ширину тактов,
+ * ключ в начале строки, место над верхним станом и под нижним, расстояние между станами. В одной строке Verovio
+ * раздвигает станы под самое тесное место всей пьесы, а сверху и снизу оставляет место под самое высокое и самое
+ * низкое — поэтому этих замеров хватает любой странице.
+ */
+function measureScore(tk: VerovioToolkit): ScoreMetrics | null {
+  if (measureCount === 0) return null;
+  applyMeasureLayout(tk, MEASURE_SCALE);
+  if (!tk.select({ measureRange: `1-${measureCount}` })) return null;
+  tk.redoLayout();
+  const box = document.createElement('div');
+  box.style.cssText = 'position:absolute;left:-400000px;top:0;visibility:hidden;pointer-events:none';
+  box.innerHTML = tk.renderToSVG(1);
+  document.body.appendChild(box);
+  try {
+    const outer = box.querySelector<SVGSVGElement>(':scope > svg');
+    if (!outer) return null;
+    const vb = outer.viewBox.baseVal;
+    outer.style.cssText = `display:block;width:${vb.width}px;height:${vb.height}px;max-width:none;overflow:visible`;
+    const origin = outer.getBoundingClientRect();
+    const measures = [...box.querySelectorAll('g.measure')];
+    if (measures.length !== measureCount) return null;
+
+    const x0: number[] = [];
+    const x1: number[] = [];
+    const lead: number[] = [];
+    for (const m of measures) {
+      const line = m.querySelector('g.staff > path');
+      if (!line) return null;
+      const r = line.getBoundingClientRect();
+      x0.push(r.left - origin.left);
+      x1.push(r.right - origin.left);
+      const layer = m.querySelector('g.layer');
+      lead.push(layer ? Math.max(0, layer.getBoundingClientRect().left - r.left) : 0);
+    }
+    // Ключ, знаки и размер есть только у первого такта строки: это то, на что его начало длиннее обычного.
+    const rest = lead.slice(1).sort((a, b) => a - b);
+    const typical = rest.length > 0 ? rest[Math.floor(rest.length / 2)]! : 0;
+    const headerPx = Math.max(0, lead[0]! - typical);
+    const widths = x0.map((x, i) => x1[i]! - x - (i === 0 ? headerPx : 0));
+    // Слева — поле страницы и фигурная скобка (до начала линий), справа — поле страницы.
+    const marginsPx = x0[0]! + (PAGE_MARGIN * MEASURE_SCALE) / 100;
+
+    const staffLines = (staff: Element) =>
+      [...staff.querySelectorAll(':scope > path')].map((p) => p.getBoundingClientRect());
+    const staves = [...measures[0]!.querySelectorAll(':scope > g.staff')].map(staffLines);
+    const top = staves[0];
+    if (!top || top.length === 0) return null;
+    const staffTopPx = Math.min(...top.map((r) => r.top)) - origin.top;
+    // Расстояние между станами в половинах межстрочия, как его считает Verovio (spacingStaff).
+    let spacingStaff = SPACING_STAFF;
+    for (let i = 1; i < staves.length; i++) {
+      const upper = staves[i - 1]!;
+      const lower = staves[i]!;
+      if (upper.length < 2 || lower.length === 0) continue;
+      const upperTop = Math.min(...upper.map(lineY));
+      const upperBottom = Math.max(...upper.map(lineY));
+      const halfSpace = (upperBottom - upperTop) / (upper.length - 1) / 2;
+      const gap = Math.min(...lower.map(lineY)) - upperBottom;
+      if (halfSpace > 0) spacingStaff = Math.max(spacingStaff, Math.round(gap / halfSpace));
+    }
+    return {
+      scale: MEASURE_SCALE,
+      widths,
+      headerPx,
+      marginsPx,
+      staffTopPx,
+      heightPx: vb.height,
+      spacingStaff: Math.min(48, spacingStaff),
+    };
+  } finally {
+    box.remove();
+  }
+}
+
+/**
+ * Режим страниц и колонка строк по 3 такта: подбирает масштаб под пьесу и применяет раскладку. Самые широкие
+ * страницы (строки) рисуются сразу и остаются в кэше: если какая-то не легла в одну строку, масштаб уменьшается
+ * на единицу, пока не ляжет. В режиме страниц заодно считает общие для пьесы верх стана и высоту страницы
+ * (alignPage). В колонке высота не ограничена, а масштаб из настроек — потолок.
+ */
+function fitLayout(tk: VerovioToolkit, l: PageLayout) {
+  if (metrics === undefined) metrics = measureScore(tk);
+  const m = metrics;
+  const pages = l.mode === 'pages';
+  l.scale = l.requested.scale;
+  l.spacingStaff = undefined;
+  l.compactVertical = pages;
+  l.align = null;
+  if (!m) {
+    applyLayout(tk, l);
+    return;
+  }
+  if (pages) l.spacingStaff = m.spacingStaff;
+  const min = pages ? MIN_SCALE : MIN_COLUMN_SCALE;
+  let scale = fitScale({
+    metrics: m,
+    perScreen: l.perScreen,
+    widthPx: l.widthPx,
+    heightPx: pages ? l.requested.heightPx : undefined,
+    min,
+    max: pages ? MAX_SCALE : l.requested.scale,
+  });
+  const check = widestPages(m, l.perScreen, 3);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    l.scale = scale;
+    applyLayout(tk, l);
+    cache.clear();
+    let fits = true;
+    for (const page of check) {
+      const entry = draw(page);
+      remember(page, entry);
+      if (systemCount(entry.svg) > 1) {
+        fits = false;
+        break;
+      }
+    }
+    if (fits || scale <= min) break;
+    scale -= 1;
+  }
+  if (!pages) return;
+  l.align = {
+    staffTopPx: Math.round(atScale(m, m.staffTopPx, scale)),
+    heightPx: Math.ceil(atScale(m, m.heightPx, scale)),
+  };
+}
+
+/**
+ * Лента: ноты не должны выходить за высоту экрана, иначе их пришлось бы прокручивать по вертикали. Масштаб из
+ * настроек — потолок, по высоте он уменьшается по замерам пьесы. Расстояние между станами берётся из замеров,
+ * одно на все куски ленты.
+ */
+/** Ширина куска ленты (три такта), px: чем больше тактов на экране, тем уже кусок и плотнее ноты. */
+function ribbonChunkWidth(l: PageLayout): number {
+  return Math.round((CHUNK_MEASURES * l.widthPx) / l.perScreen);
+}
+
+function fitRibbon(tk: VerovioToolkit, l: PageLayout) {
+  if (metrics === undefined) metrics = measureScore(tk);
+  const m = metrics;
+  l.scale = l.requested.scale;
+  l.spacingStaff = undefined;
+  l.compactVertical = true;
+  l.align = null;
+  if (!m) {
+    applyLayout(tk, l);
+    return;
+  }
+  l.spacingStaff = m.spacingStaff;
+  // «Тактов на экране» задаёт плотность: кусок из трёх тактов растягивается на 3 / N ширины экрана. Масштаб — самый
+  // крупный, при котором самый широкий кусок ложится в эту ширину в одну строку и лента влезает в высоту.
+  const chunkW = ribbonChunkWidth(l);
+  let scale = fitScale({
+    metrics: m,
+    perScreen: CHUNK_MEASURES,
+    widthPx: chunkW,
+    heightPx: l.requested.heightPx,
+    min: MIN_SCALE,
+    max: MAX_SCALE,
+  });
+  const check = widestPages(m, CHUNK_MEASURES, 3);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    l.scale = scale;
+    applyLayout(tk, { ...l, widthPx: chunkW });
+    removeSideMargins(tk, l.spacingStaff);
+    let fits = true;
+    for (const page of check) {
+      const range = pageRange(page, measureCount, CHUNK_MEASURES);
+      if (systemCount(renderMeasures(tk, range.first, range.last).svg) > 1) {
+        fits = false;
+        break;
+      }
+    }
+    if (fits || scale <= MIN_SCALE) break;
+    scale -= 1;
+  }
+  applyLayout(tk, l);
+}
+
+/**
+ * Применяет раскладку. Подбор масштаба и выравнивание — в режиме страниц; в колонке строк подбор нужен только
+ * при трёх тактах в строке (иначе строка ломается на две), строки по 1–2 такта остаются как были.
+ */
+function layoutFor(tk: VerovioToolkit, l: PageLayout) {
+  if (l.mode === 'pages' || (l.mode === 'column' && l.perScreen === 3)) fitLayout(tk, l);
+  else if (l.mode === 'ribbon') fitRibbon(tk, l);
+  else {
+    l.scale = l.requested.scale;
+    l.spacingStaff = undefined;
+    l.compactVertical = false;
+    l.align = null;
+    applyLayout(tk, l);
+  }
+}
+
+/**
+ * Режим страниц: сдвигает ноты страницы вниз так, чтобы верхняя линия верхнего стана была на общей для пьесы
+ * высоте, и задаёт общую высоту страницы. Сдвиг — padding страницы, а не margin нот: margin схлопнулся бы с
+ * родителем. Возвращает высоту страницы, px.
+ */
+function alignPage(el: HTMLElement): number {
+  const align = layout?.align;
+  const svg = el.querySelector<SVGSVGElement>(':scope > svg');
+  if (!align || !svg) return Math.ceil(el.getBoundingClientRect().height);
+  const staff = el.querySelector('g.staff');
+  const lines = staff ? [...staff.querySelectorAll(':scope > path')].map((p) => p.getBoundingClientRect()) : [];
+  let pad = 0;
+  if (lines.length > 0) {
+    const own = Math.min(...lines.map((r) => r.top)) - el.getBoundingClientRect().top;
+    pad = Math.max(0, Math.round(align.staffTopPx - own));
+  }
+  const height = Math.max(align.heightPx, Math.ceil(svg.getBoundingClientRect().height) + pad);
+  el.style.boxSizing = 'border-box';
+  el.style.paddingTop = `${pad}px`;
+  el.style.height = `${height}px`;
+  return height;
 }
 
 // ───────────────────────── вертикальный режим: колонка строк ─────────────────────────
@@ -202,6 +454,10 @@ function renderLine(index: number): { wasDrawn: boolean; entry: CachedPage | nul
   const entry = draw(index);
   const before = el.offsetHeight;
   el.innerHTML = entry.svg;
+  const first = pageRange(index, measureCount, requireLayout().perScreen).first;
+  hideRepeatedMeter(el, first);
+  // Номер такта над строкой рисует экран (у Verovio номера скрыты): «Такт 5».
+  el.dataset.label = `Такт ${measureInfos[first]?.number ?? first + 1}`;
   el.style.height = 'auto';
   const heightPx = Math.ceil(el.getBoundingClientRect().height);
   el.style.height = `${heightPx}px`; // фиксируем: после освобождения SVG высота остаётся
@@ -374,6 +630,7 @@ function showLine(page: number) {
     toMeasure: range.last,
     renderMs: Math.round(performance.now() - started),
     heightPx: result.heightPx,
+    scale: requireLayout().scale,
     timings,
   });
   postPosition(topLine(), true);
@@ -388,6 +645,15 @@ window.addEventListener(
     if (layout?.mode === 'ribbon') {
       scrollFrame = requestAnimationFrame(() => {
         scrollFrame = 0;
+        // Видимое место дорисовываем сразу, не дожидаясь простоя: при быстрой прокрутке вправо иначе виден пустой экран.
+        if (ribbon) {
+          const x = window.scrollX;
+          try {
+            ensureChunks(ribbon, x - 40, x + requireLayout().widthPx + 40);
+          } catch {
+            // ошибку покажет следующий показ; прокрутку не ломаем
+          }
+        }
         postRibbonScroll();
         scheduleRibbonWork();
       });
@@ -405,6 +671,7 @@ window.addEventListener(
 );
 
 function resetView() {
+  resetAuto();
   column = null;
   ribbon = null;
   lastPosition = -1;
@@ -434,22 +701,23 @@ function finishSlide() {
  * Показывает страницу в #score и возвращает её высоту в px. direction ≠ 0 — сдвиг с предыдущей страницы
  * (+1: новая выезжает справа). Без предыдущей страницы или при «Уменьшении движения» — без сдвига.
  */
-function placePage(svg: string, direction: number): number {
+function placePage(svg: string, direction: number, first: number): number {
   const target = scoreElement();
   finishSlide();
   const prev = target.querySelector<HTMLElement>(':scope > .pg');
   const next = document.createElement('div');
   next.className = 'pg';
   next.innerHTML = svg;
+  hideRepeatedMeter(next, first);
   const reduce = layout?.reduceMotion === true;
   if (!prev || direction === 0 || reduce || typeof next.animate !== 'function') {
     target.replaceChildren(next);
     if (!reduce && !prev) next.classList.add('page-in'); // первая страница просто проявляется
-    return Math.ceil(next.getBoundingClientRect().height);
+    return alignPage(next);
   }
-  prev.style.cssText = 'position:absolute;top:0;left:0;width:100%';
+  Object.assign(prev.style, { position: 'absolute', top: '0', left: '0', width: '100%' });
   target.appendChild(next);
-  const heightPx = Math.ceil(next.getBoundingClientRect().height);
+  const heightPx = alignPage(next);
   const dir = Math.sign(direction);
   const options = { duration: SLIDE_MS, easing: SLIDE_EASE, fill: 'both' as const };
   const out = prev.animate(
@@ -467,19 +735,17 @@ function placePage(svg: string, direction: number): number {
   return heightPx;
 }
 
-// ───────────────────── лента: «1,5 такта» (окна) и «Лента» (прокрутка) ─────────────────────
+// ───────────────────── «Лента» (свободная прокрутка) ─────────────────────
 //
 // Лента — вся пьеса слева направо из кусков по CHUNK_MEASURES тактов. Каждый кусок рисуется страницей шириной
-// в две ширины окна (Verovio растягивает такты на всю страницу), поэтому в окне помещается около 1,5 такта,
+// шириной 3 / N экрана (N — «тактов на экране»: Verovio растягивает такты на всю страницу), поэтому на экране
+// помещается ровно N тактов,
 // как бы плотно ни была написана пьеса. Кусок рисуется, когда подходит к экрану; пока не нарисован — пустое место
-// ожидаемой ширины. У кусков после первого повторный ключ, знаки и размер обрезаются, ноты продолжаются сплошной
-// строкой. Нотоносцы всех кусков на одной высоте (fixPageHeight).
+// ожидаемой ширины. У каждого куска в начале свои скрипичный и басовый ключи и знаки: при прокрутке они видны
+// всегда, как в начале каждой строки в печатных нотах; размер повторяется, только если он меняется.
+// Нотоносцы всех кусков на одной высоте (fixPageHeight).
 
 const CHUNK_MEASURES = 3;
-/** Зазор между закреплённой колонкой и первой нотой, px. */
-const PIN_GAP = 6;
-/** Зазор между местом обрезки куска и его первой нотой, px (примерно как от тактовой черты до ноты). */
-const CROP_GAP = 14;
 
 interface Chunk {
   first: number;
@@ -493,7 +759,6 @@ interface Chunk {
 
 interface Ribbon {
   strip: HTMLElement;
-  pin: HTMLElement | null;
   chunks: Chunk[];
   /** Положение каждого такта; у ненарисованных кусков оценка, у нарисованных — по браузеру. */
   bars: Bar[];
@@ -501,10 +766,8 @@ interface Ribbon {
   heightPx: number;
   /** Высота первой линии нотоносца в первом куске: по ней выравниваются остальные. */
   staffTop: number;
-  pinned: number;
-  windows: number;
+  /** Лента уже показана хотя бы раз: дальнейшие переходы можно анимировать. */
   current: number;
-  left: number;
 }
 
 let ribbon: Ribbon | null = null;
@@ -518,16 +781,11 @@ function drawChunk(r: Ribbon, index: number): { layoutMs: number; svgMs: number 
   chunk.el.innerHTML = svg;
   const svgEl = chunk.el.querySelector<SVGSVGElement>(':scope > svg');
   if (!svgEl) throw new Error('Verovio не вернул SVG куска ленты');
-  svgEl.style.width = `${current.widthPx * 2}px`;
+  svgEl.style.width = `${ribbonChunkWidth(current)}px`;
   svgEl.style.height = `${r.heightPx}px`;
   svgEl.style.maxWidth = 'none';
-  if (index > 0) {
-    // Первые ключ, знаки и размер куска уже нарисованы закреплённой колонкой или предыдущим куском.
-    const layer = chunk.el.querySelector('g.measure g.layer');
-    const box = svgEl.getBoundingClientRect();
-    const crop = layer ? Math.max(0, Math.round(layer.getBoundingClientRect().left - box.left - CROP_GAP)) : 0;
-    svgEl.style.marginLeft = `${-crop}px`;
-  }
+  // Ключи и знаки остаются; размер, который не поменялся, не повторяем.
+  hideRepeatedMeter(chunk.el, chunk.first);
   // Нотоносцы соседних кусков на одной высоте: сверху у кусков бывает разное (темп, высокие ноты).
   chunk.el.style.top = '0px';
   const firstLine = chunk.el.querySelector('g.staff > path');
@@ -569,13 +827,19 @@ function ensureRibbon(): Ribbon {
   const view = target.querySelector<HTMLElement>('.rb-view')!;
   const strip = target.querySelector<HTMLElement>('.rb-strip')!;
 
-  // Первый кусок: раскладка на две ширины окна, высота подгоняется под ноты.
-  applyLayout(tk, { widthPx: width * 2, scale: current.scale });
-  removeSideMargins(tk);
+  // Первый кусок: раскладка на ширину куска, высота подгоняется под ноты.
+  const chunkWidth = ribbonChunkWidth(current);
+  applyLayout(tk, {
+    widthPx: chunkWidth,
+    scale: current.scale,
+    compactVertical: true,
+    spacingStaff: current.spacingStaff,
+  });
+  removeSideMargins(tk, current.spacingStaff);
   const first = document.createElement('div');
   first.className = 'rb-chunk';
   first.style.left = '0px';
-  first.style.width = `${width * 2}px`;
+  first.style.width = `${chunkWidth}px`;
   strip.appendChild(first);
   const lastOfFirst = Math.min(CHUNK_MEASURES, measureCount) - 1;
   const rendered = renderMeasures(tk, 0, lastOfFirst);
@@ -583,28 +847,24 @@ function ensureRibbon(): Ribbon {
   first.innerHTML = rendered.svg;
   const svgEl = first.querySelector<SVGSVGElement>(':scope > svg');
   if (!svgEl) throw new Error('Verovio не вернул SVG ленты');
-  svgEl.style.width = `${width * 2}px`;
+  svgEl.style.width = `${chunkWidth}px`;
   svgEl.style.maxWidth = 'none';
   const heightPx = Math.ceil(svgEl.getBoundingClientRect().height);
   svgEl.style.height = `${heightPx}px`;
   // Остальные куски — той же высоты, иначе нотоносцы окажутся на разном уровне.
   fixPageHeight(tk, svgEl.viewBox.baseVal.height);
 
-  const origin = first.getBoundingClientRect().left;
   const topLine = first.querySelector('g.staff > path');
   const staffTop = topLine ? Math.round(topLine.getBoundingClientRect().top - first.getBoundingClientRect().top) : 0;
-  const layer = first.querySelector('g.measure g.layer');
-  const header = layer ? Math.max(0, Math.round(layer.getBoundingClientRect().left - origin)) : 0;
-  const crop = Math.max(0, header - CROP_GAP);
-  const chunkWidth = width * 2 - crop;
+  // Куски одной ширины: у каждого свой ключ, обрезать нечего.
 
   const chunks: Chunk[] = [];
   for (let i = 0; i < count; i++) {
     const firstMeasure = i * CHUNK_MEASURES;
     const lastMeasure = Math.min(firstMeasure + CHUNK_MEASURES, measureCount) - 1;
     const el = i === 0 ? first : document.createElement('div');
-    const left = i === 0 ? 0 : width * 2 + (i - 1) * chunkWidth;
-    const w = i === 0 ? width * 2 : chunkWidth;
+    const left = i * chunkWidth;
+    const w = chunkWidth;
     if (i > 0) {
       el.className = 'rb-chunk';
       el.style.left = `${left}px`;
@@ -614,10 +874,14 @@ function ensureRibbon(): Ribbon {
     el.style.height = `${heightPx}px`;
     chunks.push({ first: firstMeasure, last: lastMeasure, el, left, width: w, drawn: false });
   }
-  const widthPx = count === 0 ? 0 : width * 2 + (count - 1) * chunkWidth;
+  const widthPx = count * chunkWidth;
   strip.style.width = `${widthPx}px`;
   strip.style.height = `${heightPx}px`;
-  view.style.height = `${heightPx}px`;
+  // Окно WebView выше нот (запас на случай выбросов в других кусках): ноты по центру, документ ровно в высоту
+  // окна — по вертикали ленту сдвинуть нельзя.
+  const viewHeight = Math.max(heightPx, window.innerHeight);
+  strip.style.top = `${Math.round((viewHeight - heightPx) / 2)}px`;
+  view.style.height = `${viewHeight}px`;
 
   // Оценка положения тактов до отрисовки: поровну внутри куска.
   const bars: Bar[] = [];
@@ -631,37 +895,7 @@ function ensureRibbon(): Ribbon {
     }
   }
 
-  // Закреплённая колонка (только «1,5 такта»): начало первой системы до первой ноты.
-  let pinned = 0;
-  let pin: HTMLElement | null = null;
-  const inner = svgEl.querySelector('svg.definition-scale');
-  if (current.mode === 'window' && inner && header - PIN_GAP > 20 && header - PIN_GAP < width / 2) {
-    pinned = header - PIN_GAP;
-    inner.setAttribute('id', 'rb-inner');
-    pin = document.createElement('div');
-    pin.className = 'rb-pin';
-    pin.style.width = `${pinned}px`;
-    pin.style.height = `${heightPx}px`;
-    // Вторая «копия» первой системы без копирования DOM: <use> рисует её, обрезанную по ширине колонки.
-    pin.innerHTML =
-      `<svg width="${pinned}" height="${heightPx}" style="display:block;overflow:hidden">` +
-      `<use href="#rb-inner" xlink:href="#rb-inner" width="${width * 2}" height="${heightPx}"></use></svg>`;
-    view.appendChild(pin);
-  }
-
-  ribbon = {
-    strip,
-    pin,
-    chunks,
-    bars,
-    widthPx,
-    heightPx,
-    staffTop,
-    pinned,
-    windows: windowCount(widthPx, width, pinned),
-    current: -1,
-    left: 0,
-  };
+  ribbon = { strip, chunks, bars, widthPx, heightPx, staffTop, current: -1 };
   const r = ribbon;
   // Границы тактов первого куска — по браузеру.
   chunks[0]!.drawn = false;
@@ -681,6 +915,7 @@ function ensureRibbon(): Ribbon {
     toMeasure: Math.max(0, measureCount - 1),
     renderMs: Math.round(performance.now() - started),
     heightPx,
+    scale: current.scale,
     timings: {
       layoutMs: rendered.timings.layoutMs,
       svgMs: rendered.timings.svgMs,
@@ -693,22 +928,27 @@ function ensureRibbon(): Ribbon {
 
 function postRibbonPosition(page: number, visible: { first: number; last: number } | null, force = false) {
   if (!visible) return;
-  const key = visible.first * 100000 + visible.last * 10 + (page % 10);
+  const maxLeft = Math.max(0, (ribbon?.widthPx ?? 0) - requireLayout().widthPx);
+  const atStart = window.scrollX <= 2;
+  const atEnd = window.scrollX >= maxLeft - 2;
+  const key = (visible.first * 100000 + visible.last * 10 + (page % 10)) * 4 + (atStart ? 1 : 0) + (atEnd ? 2 : 0);
   if (!force && key === lastPosition) return;
   lastPosition = key;
   post({
     type: 'position',
     page,
-    pageCount: layout?.mode === 'window' ? (ribbon?.windows ?? 1) : measureCount,
+    pageCount: measureCount,
     firstMeasure: visible.first,
     lastMeasure: visible.last,
+    atStart,
+    atEnd,
   });
 }
 
 /** Ближайший к экрану ненарисованный кусок: вперёд раньше, чем назад. */
 function nextWantedChunk(r: Ribbon): number | undefined {
   const width = requireLayout().widthPx;
-  const x = layout?.mode === 'window' ? r.left : window.scrollX;
+  const x = window.scrollX;
   const from = x - width * 1.5;
   const to = x + width * 3;
   const focus = x + width / 2;
@@ -743,29 +983,6 @@ function scheduleRibbonWork() {
   setTimeout(step, 30);
 }
 
-/** «1,5 такта»: показать окно k ленты; сдвиг анимируется, закреплённая колонка появляется со второго окна. */
-function showWindow(k: number) {
-  const r = ensureRibbon();
-  const width = requireLayout().widthPx;
-  const safe = Math.min(Math.max(0, Math.trunc(k)), r.windows - 1);
-  const left = windowLeft(safe, r.widthPx, width, r.pinned);
-  ensureChunks(r, left, left + width);
-  const shown = r.current >= 0;
-  if (shown && safe !== r.current && layout?.reduceMotion !== true && typeof r.strip.animate === 'function') {
-    const from = new DOMMatrix(getComputedStyle(r.strip).transform).m41;
-    r.strip.animate(
-      [{ transform: `translate3d(${from}px,0,0)` }, { transform: `translate3d(${-left}px,0,0)` }],
-      { duration: SLIDE_MS, easing: SLIDE_EASE },
-    );
-  }
-  r.strip.style.transform = `translate3d(${-left}px,0,0)`;
-  r.left = left;
-  r.current = safe;
-  r.pin?.classList.toggle('on', isPinnedVisible(safe));
-  postRibbonPosition(safe, visibleInWindow(safe, r.bars, r.widthPx, width, r.pinned), true);
-  scheduleRibbonWork();
-}
-
 /** «Лента»: прокрутить так, чтобы такт index оказался у левого края. */
 function scrollRibbonTo(index: number) {
   const r = ensureRibbon();
@@ -780,6 +997,78 @@ function scrollRibbonTo(index: number) {
   postRibbonScroll(true);
   scheduleRibbonWork();
 }
+
+// ── «Лента»: плавная прокрутка, пока в приложении удерживается кнопка ──
+
+/** Скорость при удержании: около 0,9 такта в секунду, но не меньше 0,3 и не больше 0,7 ширины экрана в секунду. */
+const AUTO_BARS_PER_SECOND = 0.9;
+/** Если за это время не пришло подтверждение «держу», лента сама тормозит (касание могло оборваться). */
+const AUTO_BEAT_TIMEOUT_MS = 280;
+
+const auto = { target: 0 as -1 | 0 | 1, x: 0, v: 0, last: 0, beat: 0, frame: 0 };
+
+function resetAuto() {
+  auto.target = 0;
+  auto.v = 0;
+  if (auto.frame) cancelAnimationFrame(auto.frame);
+  auto.frame = 0;
+}
+
+function autoFrame(now: number) {
+  auto.frame = 0;
+  const r = ribbon;
+  if (!r || layout?.mode !== 'ribbon') {
+    auto.v = 0;
+    return;
+  }
+  const width = requireLayout().widthPx;
+  const dt = Math.min(64, now - auto.last);
+  auto.last = now;
+  if (auto.target !== 0 && now - auto.beat > AUTO_BEAT_TIMEOUT_MS) auto.target = 0;
+  // Ленту сдвинули пальцем — продолжаем от её настоящего места.
+  if (Math.abs(window.scrollX - auto.x) > 3) auto.x = window.scrollX;
+  const next = autoScrollStep(
+    { x: auto.x, v: auto.v },
+    auto.target,
+    dt,
+    Math.min(width * 0.7, Math.max(width * 0.3, (ribbonChunkWidth(requireLayout()) / CHUNK_MEASURES) * AUTO_BARS_PER_SECOND)),
+    Math.max(0, r.widthPx - width),
+  );
+  auto.x = next.x;
+  auto.v = next.v;
+  if (next.x !== window.scrollX) window.scrollTo(next.x, 0);
+  // Браузер не пустил дальше (край документа): едем в никуда — останавливаемся.
+  if (next.v !== 0 && Math.abs(window.scrollX - next.x) > 2) {
+    auto.v = 0;
+    auto.target = 0;
+    return;
+  }
+  if (next.stopped && auto.target === 0) return;
+  if (next.stopped) auto.target = 0; // упёрлись в край
+  auto.frame = requestAnimationFrame(autoFrame);
+}
+
+function autoScroll(direction: -1 | 0 | 1) {
+  if (layout?.mode !== 'ribbon' || !ribbon) return;
+  auto.target = direction;
+  if (direction === 0) return;
+  auto.beat = performance.now();
+  if (!auto.frame) {
+    auto.last = auto.beat;
+    auto.x = window.scrollX;
+    auto.frame = requestAnimationFrame(autoFrame);
+  }
+}
+
+// Ленту схватили пальцем — своя прокрутка прекращается сразу.
+window.addEventListener(
+  'touchstart',
+  () => {
+    auto.target = 0;
+    auto.v = 0;
+  },
+  { passive: true },
+);
 
 /** Какие такты видны при текущей горизонтальной прокрутке ленты. */
 function postRibbonScroll(force = false) {
@@ -796,12 +1085,14 @@ function handle(message: HostToViewMessage) {
       const loadStarted = performance.now();
       if (!tk.loadData(prepareMusicXml(message.musicXml))) throw new Error('Verovio не смог загрузить MusicXML');
       const measures = readMeasures(message.musicXml);
+      measureInfos = measures;
       measureCount = measures.length;
+      metrics = undefined;
       epoch++;
       cache.clear();
       currentPage = 0;
       resetView();
-      if (layout) applyLayout(tk, layout);
+      if (layout) layoutFor(tk, layout);
       post({ type: 'loaded', measureCount, measures, loadMs: Math.round(performance.now() - loadStarted) });
       return;
     }
@@ -810,21 +1101,24 @@ function handle(message: HostToViewMessage) {
       if (!(message.widthPx > 0)) throw new Error(`Некорректная ширина ${message.widthPx}`);
       const orientation = message.orientation ?? 'horizontal';
       const flip = message.flip ?? 'pages';
+      const requested = { scale: message.scale ?? DEFAULT_SCALE, heightPx: message.heightPx };
       layout = {
         widthPx: message.widthPx,
-        scale: message.scale,
-        perScreen: effectivePerScreen(message.perScreen),
+        scale: requested.scale,
+        perScreen: message.perScreen,
         density: message.perScreen,
         orientation,
         flip,
-        mode: viewModeFor(orientation, message.perScreen, flip),
+        mode: viewModeFor(orientation, flip),
         reduceMotion: message.reduceMotion === true,
+        requested,
+        align: null,
       };
       epoch++;
       cache.clear();
       resetView();
       document.documentElement.dataset.mode = layout.mode;
-      applyLayout(tk, layout);
+      layoutFor(tk, layout);
       return;
     }
     case 'goToPage':
@@ -832,15 +1126,15 @@ function handle(message: HostToViewMessage) {
         case 'column':
           showLine(message.page);
           break;
-        case 'window':
-          showWindow(message.page);
-          break;
         case 'ribbon':
           scrollRibbonTo(message.page); // у ленты нет страниц: page здесь — такт
           break;
         default:
           show(message.page);
       }
+      return;
+    case 'autoScroll':
+      autoScroll(message.direction);
       return;
     case 'goToMeasure': {
       const current = requireLayout();
@@ -850,11 +1144,6 @@ function handle(message: HostToViewMessage) {
         case 'column':
           showLine(pageForMeasure(index, measureCount, current.perScreen));
           break;
-        case 'window': {
-          const r = ensureRibbon();
-          showWindow(windowForMeasure(index, r.bars, r.widthPx, current.widthPx, r.pinned));
-          break;
-        }
         case 'ribbon':
           scrollRibbonTo(index);
           break;

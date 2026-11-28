@@ -50,7 +50,8 @@ function sendLayout() {
   if (!ready || measures.length === 0) return;
   const widthPx = Number($<HTMLInputElement>('width').value);
   $('score').style.width = `${widthPx}px`;
-  send({ type: 'setLayout', widthPx, scale: Number($<HTMLInputElement>('scale').value), perScreen, orientation });
+  const heightPx = Number(new URLSearchParams(location.search).get('h') ?? 300);
+  send({ type: 'setLayout', widthPx, scale: Number($<HTMLInputElement>('scale').value), heightPx, perScreen, orientation });
   send({ type: 'goToPage', page });
 }
 
@@ -99,7 +100,7 @@ window.ReactNativeWebView = {
         const t = msg.timings;
         log(
           `rendered: такты ${msg.fromMeasure}–${msg.toMeasure} за ${msg.renderMs} мс ` +
-            `(раскладка ${t.layoutMs}, svg ${t.svgMs}, dom ${t.domMs}${t.cached ? ', из кэша' : ''}), высота ${msg.heightPx} px`,
+            `(раскладка ${t.layoutMs}, svg ${t.svgMs}, dom ${t.domMs}${t.cached ? ', из кэша' : ''}), высота ${msg.heightPx} px, масштаб ${msg.scale ?? '—'}`,
         );
         break;
       }
@@ -134,10 +135,10 @@ if (params.get('o') === 'vertical') {
   document.documentElement.dataset.mode = 'vertical';
   $('orient').classList.add('on');
 }
-if (params.get('per') === '2') {
-  perScreen = 2;
+if (params.get('per') === '2' || params.get('per') === '3') {
+  perScreen = params.get('per') === '3' ? 3 : 2;
   $('per1').classList.remove('on');
-  $('per2').classList.add('on');
+  $(`per${perScreen}`).classList.add('on');
 }
 $('fixture').addEventListener('change', loadSelected);
 
@@ -146,11 +147,13 @@ function setPer(n: PerScreen) {
   perScreen = n;
   $('per1').classList.toggle('on', n === 1);
   $('per2').classList.toggle('on', n === 2);
+  $('per3').classList.toggle('on', n === 3);
   updateInfo();
   sendLayout();
 }
 $('per1').addEventListener('click', () => setPer(1));
 $('per2').addEventListener('click', () => setPer(2));
+$('per3').addEventListener('click', () => setPer(3));
 $('prev').addEventListener('click', () => goTo(page - 1));
 $('next').addEventListener('click', () => goTo(page + 1));
 $('width').addEventListener('change', sendLayout);

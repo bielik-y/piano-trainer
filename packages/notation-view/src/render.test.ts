@@ -4,7 +4,17 @@ import createVerovioModule from 'verovio/wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import friendInMe from '../../score-core/fixtures/friend-in-me.musicxml?raw';
 import readingBasic from '../../score-core/fixtures/reading-basic.musicxml?raw';
-import { hidePartNames, normalizeStaves, prepareMusicXml, renderRange } from './render';
+import {
+  applyLayout,
+  applyMeasureLayout,
+  hideMetronome,
+  hidePartNames,
+  normalizeStaves,
+  prepareMusicXml,
+  renderMeasures,
+  renderRange,
+  systemCount,
+} from './render';
 
 let toolkit: VerovioToolkit;
 beforeAll(async () => {
@@ -69,4 +79,43 @@ describe('renderRange (Verovio 6.3)', () => {
     const svg = renderRange(toolkit, { fromMeasure: 1, toMeasure: 1, widthPx: 400 });
     expect(svg).toContain('viewBox="0 0 400 ');
   });
+});
+
+describe('hideMetronome', () => {
+  it('убирает метроном, но оставляет словесный темп и другие указания', () => {
+    const xml =
+      '<measure number="1">' +
+      '<direction placement="above"><direction-type><words>Allegro</words></direction-type>' +
+      '<direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type></direction>' +
+      '<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="120"/></direction>' +
+      '<direction><direction-type><dynamics><p/></dynamics></direction-type></direction>' +
+      '</measure>';
+    const out = hideMetronome(xml);
+    expect(out).not.toContain('<metronome');
+    expect(out).toContain('<words>Allegro</words>');
+    expect(out).toContain('<dynamics><p/></dynamics>');
+    expect(out.match(/<direction[\s>]/g)).toHaveLength(2);
+  });
+});
+
+describe('раскладка для замеров', () => {
+  it('вся пьеса одной строкой; обычная раскладка снова режет по ширине', () => {
+    toolkit.loadData(prepareMusicXml(friendInMe));
+    applyMeasureLayout(toolkit, 40);
+    const all = readMeasures(friendInMe).length;
+    expect(systemCount(renderMeasures(toolkit, 0, all - 1).svg)).toBe(1);
+
+    applyLayout(toolkit, { widthPx: 300, scale: 50 });
+    expect(systemCount(renderMeasures(toolkit, 0, all - 1).svg)).toBeGreaterThan(1);
+  }, 60_000);
+
+  it('узкие поля сверху и снизу делают страницу ниже', () => {
+    toolkit.loadData(prepareMusicXml(readingBasic));
+    const height = (compactVertical: boolean) => {
+      applyLayout(toolkit, { widthPx: 640, scale: 50, compactVertical });
+      const svg = renderMeasures(toolkit, 0, 0).svg;
+      return Number(/viewBox="0 0 [\d.]+ ([\d.]+)"/.exec(svg)![1]);
+    };
+    expect(height(true)).toBeLessThan(height(false));
+  }, 30_000);
 });

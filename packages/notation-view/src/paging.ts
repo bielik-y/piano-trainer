@@ -1,48 +1,55 @@
 /**
- * Листание страницами по 1 или 2 такта (горизонтальный режим, docs/NOTES_SCREEN_PLAN.md §2.3–2.4).
+ * Листание страницами по 1, 2 или 3 такта (горизонтальный режим, docs/NOTES_SCREEN_PLAN.md §2.3–2.4).
  * Чистый TS без DOM и Verovio: им пользуются и экран в React Native, и бандл WebView.
  * Все индексы тактов — MeasureInfo.index, с 0.
  */
 import type { MeasureInfo, TimeSignature } from '@piano/score-core';
 
-export type PerScreen = 1 | 2;
+export type PerScreen = 1 | 2 | 3;
 
 /** Как показываем ноты: горизонтально — страницы, вертикально — колонка строк («как PDF»). */
 export type Orientation = 'horizontal' | 'vertical';
 
-/** «Тактов на экране» в настройках: 1,5 — справа видна половина следующего такта (только горизонтально). */
-export type Density = PerScreen | 1.5;
+/** «Тактов на экране» (вертикально — «в строке») в настройках. */
+export type Density = PerScreen;
 
 /** «Листание» в настройках: стрелки или горизонтальная лента (только горизонтально). */
 export type Flip = 'pages' | 'ribbon';
 
 /**
- * Как экран устроен на самом деле:
- * pages — страницы по 1–2 такта; column — вертикальная колонка строк; window — окна по 1,5 такта в длинной ленте
- * с закреплённым ключом; ribbon — свободная горизонтальная прокрутка той же ленты.
+ * Как экран устроен на самом деле: pages — страницы по 1–3 такта; column — вертикальная колонка строк;
+ * ribbon — свободная горизонтальная прокрутка длинной ленты.
  */
-export type ViewMode = 'pages' | 'column' | 'window' | 'ribbon';
+export type ViewMode = 'pages' | 'column' | 'ribbon';
 
-export function viewModeFor(orientation: Orientation, density: Density, flip: Flip): ViewMode {
+export function viewModeFor(orientation: Orientation, flip: Flip): ViewMode {
   if (orientation === 'vertical') return 'column';
-  if (flip === 'ribbon') return 'ribbon';
-  return density === 1.5 ? 'window' : 'pages';
-}
-
-/** Тактов на странице для расчёта страниц: вертикально 1,5 недоступно и считается как 2. */
-export function effectivePerScreen(density: Density): PerScreen {
-  if (density === 1.5) return 2; // страницы здесь не по 1,5 такта: вертикально это строки по 2, горизонтально значение не используется
-  return density;
+  return flip === 'ribbon' ? 'ribbon' : 'pages';
 }
 
 /**
- * Масштаб Verovio (docs/NOTES_SCREEN_PLAN.md §3): горизонтально на широком экране 50,
- * вертикально на телефоне 34 для 1 такта в строке и 26 для 2 (при 30 часть пар не помещается в строку).
- * На узком экране горизонтальный режим тоже 34: он нужен только пока плашка поворота не закрыла ноты.
+ * Масштаб Verovio (docs/REDESIGN.md, «Масштаб нот по режимам»): ноты как можно крупнее, рамок нет.
+ * Горизонтально: 1 такт — 64 (межстрочие ≈ 11,5 px), лента — 56, 2 такта — 46, 3 такта — 36: плотные такты
+ * иначе не помещаются по ширине. Выше масштаба, при котором пара нотоносцев с запасом под высокие ноты
+ * не влезает в высоту heightPx, не поднимаемся: экран нот не прокручивается.
+ * Вертикально: 1 такт в строке — 46, 2 такта — 34, 3 такта — 26 (до этого масштаб в колонке строк WebView ещё
+ * уменьшает, чтобы три такта легли в одну строку).
+ * В режиме страниц это нижняя граница и запасное значение: WebView подбирает масштаб под пьесу (fit.ts).
  */
-export function scaleFor(orientation: Orientation, perScreen: Density, widthPx: number): number {
-  if (orientation === 'vertical') return perScreen === 1 ? 34 : 26;
-  return widthPx >= 600 ? 50 : 34;
+export function scaleFor(
+  orientation: Orientation,
+  perScreen: Density,
+  widthPx: number,
+  heightPx?: number,
+  flip: Flip = 'pages',
+): number {
+  if (orientation === 'vertical') return perScreen === 1 ? 46 : perScreen === 2 ? 34 : 26;
+  const base = flip === 'ribbon' ? 56 : perScreen === 1 ? 64 : perScreen === 2 ? 46 : 36;
+  // Узкий горизонтальный виджет (планшет в сплит-экране и т. п.) — мельче.
+  const byWidth = widthPx < 480 ? Math.min(base, 40) : base;
+  // Система из двух нотоносцев с запасом сверху и снизу занимает около 4,6 px высоты на единицу масштаба.
+  const byHeight = heightPx && heightPx > 0 ? Math.floor(heightPx / 4.6) : byWidth;
+  return Math.max(28, Math.min(byWidth, byHeight));
 }
 
 /** Ориентация экрана устройства по размерам окна. Квадрат считаем вертикальной. */

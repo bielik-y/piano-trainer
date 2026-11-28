@@ -142,12 +142,35 @@ describe('headerFor', () => {
   });
 });
 
+describe('страницы по 3 такта', () => {
+  it('страницы, диапазоны и переход к такту', () => {
+    expect(pageCount(10, 3)).toBe(4);
+    expect(pageRange(0, 10, 3)).toEqual({ first: 0, last: 2 });
+    expect(pageRange(3, 10, 3)).toEqual({ first: 9, last: 9 }); // последняя страница короче
+    expect(pageForMeasure(7, 10, 3)).toBe(2);
+    expect(repage(1, 3, 2, 10)).toBe(pageForMeasure(3, 10, 2));
+  });
+
+  it('шапка: диапазон тактов страницы (в учебной пьесе первый такт — затакт «0»)', () => {
+    expect(headerFor({ first: 0, last: 2 }, basic)?.label).toBe('Такты 0–2');
+  });
+});
+
 describe('ориентация', () => {
-  it('масштаб: горизонтально 50 на широком экране, вертикально 34 и 26', () => {
-    expect(scaleFor('horizontal', 2, 732)).toBe(50);
-    expect(scaleFor('horizontal', 1, 334)).toBe(34);
-    expect(scaleFor('vertical', 1, 334)).toBe(34);
-    expect(scaleFor('vertical', 2, 334)).toBe(26);
+  it('масштаб по режиму: 1 такт крупнее всего, 2 такта мельче; вертикально 46 и 34', () => {
+    expect(scaleFor('horizontal', 1, 640)).toBe(64);
+    expect(scaleFor('horizontal', 2, 640)).toBe(46);
+    expect(scaleFor('horizontal', 3, 640)).toBe(36);
+    expect(scaleFor('horizontal', 2, 640, undefined, 'ribbon')).toBe(56);
+    expect(scaleFor('vertical', 1, 358)).toBe(46);
+    expect(scaleFor('vertical', 2, 358)).toBe(34);
+    expect(scaleFor('vertical', 3, 358)).toBe(26);
+  });
+
+  it('масштаб не больше, чем помещается по высоте', () => {
+    expect(scaleFor('horizontal', 1, 640, 300)).toBe(64);
+    expect(scaleFor('horizontal', 1, 640, 230)).toBe(50);
+    expect(scaleFor('horizontal', 1, 640, 60)).toBe(28);
   });
 
   it('ориентация устройства по размерам окна, квадрат — вертикально', () => {

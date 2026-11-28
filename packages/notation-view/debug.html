@@ -26,17 +26,14 @@
       html[data-mode='column'] #score { padding-bottom: calc(100vh - 120px); }
       .line { overflow: hidden; }
       /* Смена страницы: сдвиг (main.ts); новая страница в потоке, уходящая лежит поверх */
-      html[data-mode='pages'] #score, html[data-mode='window'] #score { position: relative; }
-      html[data-mode='pages'], html[data-mode='pages'] body, html[data-mode='window'], html[data-mode='window'] body { overflow-x: hidden; }
+      html[data-mode='pages'] #score { position: relative; }
+      html[data-mode='pages'], html[data-mode='pages'] body { overflow-x: hidden; }
       .pg.page-in { animation: page-in 150ms ease-out; }
-      /* Лента: вся пьеса одной системой. «1,5 такта» — окно со сдвигом и закреплённый ключ, «Лента» — прокрутка */
+      /* Лента: вся пьеса одной системой со свободной горизонтальной прокруткой */
       .rb-view { position: relative; }
-      html[data-mode='window'] .rb-view { overflow: hidden; }
       .rb-strip { position: relative; will-change: transform; }
       .rb-chunk { position: absolute; top: 0; clip-path: inset(-200px 0); }
       #score .rb-chunk > svg { display: block; max-width: none; overflow: visible; }
-      .rb-pin { position: absolute; left: 0; top: 0; background: #fff; opacity: 0; transition: opacity 300ms ease-out; pointer-events: none; box-shadow: 8px 0 14px -8px rgba(11, 18, 32, 0.28); }
-      .rb-pin.on { opacity: 1; }
       #score svg { display: block; width: 100%; height: auto; overflow: visible; }
       #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
     </style>
@@ -47,6 +44,7 @@
       <select id="fixture"></select>
       <button id="per1" class="on">1 такт</button>
       <button id="per2">2 такта</button>
+      <button id="per3">3 такта</button>
       <button id="orient">вертикально</button>
       <button id="prev">‹</button>
       <button id="next">›</button>

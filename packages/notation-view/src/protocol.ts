@@ -32,8 +32,15 @@ export type HostToViewMessage =
   | {
       type: 'setLayout';
       widthPx: number;
+      /**
+       * Масштаб Verovio. В режимах страниц и колонки это нижняя граница: WebView подбирает масштаб под пьесу
+       * (fit.ts) — самый крупный, при котором самая широкая страница помещается по ширине, а в горизонтальном
+       * виде ещё и по высоте heightPx. В колонке строк и ленте — масштаб как есть.
+       */
       scale?: number;
-      /** 1,5 — окна по 1,5 такта с закреплённым ключом (горизонтально; вертикально считается как 2). */
+      /** Высота, в которую ноты горизонтальной страницы должны поместиться целиком, px. */
+      heightPx?: number;
+      /** Тактов на странице: 1–3 (вертикально — в строке). */
       perScreen: Density;
       orientation?: Orientation;
       /** ribbon — свободная горизонтальная лента вместо страниц (только горизонтально). */
@@ -51,6 +58,11 @@ export type HostToViewMessage =
    * В вертикальном режиме страница — строка колонки: прокручивает её к верху экрана.
    */
   | { type: 'goToPage'; page: number }
+  /**
+   * «Лента»: плавная прокрутка, пока кнопка удерживается. direction ±1 — ехать (сообщение нужно повторять каждые
+   * ~100 мс: без него лента сама остановится через 280 мс, если касание оборвалось), 0 — остановиться.
+   */
+  | { type: 'autoScroll'; direction: -1 | 0 | 1 }
   | { type: 'showRange'; fromMeasure: number; toMeasure: number; staves: Staff[] }
   | { type: 'showAll'; staves: Staff[] }
   | { type: 'highlight'; ids: string[]; state: HighlightState }
@@ -66,8 +78,10 @@ export type ViewToHostMessage =
    */
   | { type: 'loaded'; measureCount: number; measures: MeasureInfo[]; loadMs: number }
   /**
-   * Страница показана. heightPx — высота нот при текущей ширине: по ней RN задаёт высоту WebView.
+   * Страница показана. heightPx — высота нот при текущей ширине: по ней RN задаёт высоту WebView. В режиме
+   * страниц она одна на всю пьесу (станы выровнены), поэтому WebView при листании не меняет высоту.
    * renderMs — сколько заняло показать страницу (из кэша — почти ноль); timings — из чего оно сложилось.
+   * scale — масштаб, которым на самом деле нарисованы ноты (после подбора под пьесу).
    */
   | {
       type: 'rendered';
@@ -75,11 +89,21 @@ export type ViewToHostMessage =
       toMeasure: number;
       renderMs: number;
       heightPx: number;
+      scale?: number;
       timings: RenderedTimings;
     }
   /**
    * Какие такты теперь на экране. В горизонтальном режиме это подтверждение, в вертикальном — главный источник:
    * пользователь прокручивает сам, page — верхняя видимая строка.
    */
-  | { type: 'position'; page: number; pageCount: number; firstMeasure: number; lastMeasure: number }
+  | {
+      type: 'position';
+      page: number;
+      pageCount: number;
+      firstMeasure: number;
+      lastMeasure: number;
+      /** Только в «Ленте»: прокручена до самого начала или до самого конца. */
+      atStart?: boolean;
+      atEnd?: boolean;
+    }
   | { type: 'error'; message: string };

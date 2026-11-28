@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
     <style>
-      /* Тема чтения (docs/NOTES_SCREEN_PLAN.md §3): ноты ink, линии нотоносца ink 42 % */
+      /* Тема «Мягкий звук» (docs/REDESIGN.md): ноты ink #141414, линии нотоносца ink 45 %, фон экрана #F3F0EA */
       html, body { margin: 0; padding: 0; background: transparent; }
       #score {
-        color: #0b1220;
-        font-family: Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        color: #141414;
+        font-family: Onest, system-ui, -apple-system, 'Segoe UI', sans-serif;
       }
       /* Смена страницы: короткое проявление (сдвиг и «Уменьшение движения» — день 5) */
       #score.page-in { animation: page-in 150ms ease-out; }
@@ -17,22 +17,33 @@
       /* своя компенсация прокрутки в main.ts; встроенная в Chrome удвоила бы её */
       html, body, #score { overflow-anchor: none; }
       html[data-mode='column'] #score { padding-bottom: calc(100vh - 120px); }
-      .line { overflow: hidden; }
+      .line { overflow: hidden; position: relative; }
+      /* Между строками колонки — фиксированный зазор; над строкой номер такта (номера Verovio скрыты) */
+      html[data-mode='column'] .line + .line { margin-top: 10px; }
+      html[data-mode='column'] .line::before {
+        content: attr(data-label); position: absolute; left: 0; top: 2px; z-index: 1;
+        font: 700 11px/1 Onest, system-ui, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #1e4fd8;
+      }
       /* Смена страницы: сдвиг (main.ts); новая страница в потоке, уходящая лежит поверх */
-      html[data-mode='pages'] #score, html[data-mode='window'] #score { position: relative; }
-      html[data-mode='pages'], html[data-mode='pages'] body, html[data-mode='window'], html[data-mode='window'] body { overflow-x: hidden; }
+      html[data-mode='pages'] #score { position: relative; }
+      html[data-mode='pages'], html[data-mode='pages'] body { overflow-x: hidden; }
       .pg.page-in { animation: page-in 150ms ease-out; }
-      /* Лента: вся пьеса одной системой. «1,5 такта» — окно со сдвигом и закреплённый ключ, «Лента» — прокрутка */
+      /* Лента: вся пьеса одной системой со свободной горизонтальной прокруткой */
       .rb-view { position: relative; }
-      html[data-mode='window'] .rb-view { overflow: hidden; }
+      /* Лента: ноты двигаются только по горизонтали. Документ ровно в высоту экрана, всё, что выше или ниже, обрезается:
+         иначе стан можно чуть сдвинуть пальцем вверх-вниз. */
+      /* overflow-y только у html: у body он превратил бы body в контейнер прокрутки, и window.scrollX перестал бы меняться. */
+      html[data-mode='ribbon'] { height: 100%; overflow-y: hidden; overscroll-behavior: none; touch-action: pan-x; }
+      html[data-mode='ribbon'] body { height: 100%; touch-action: pan-x; }
+      html[data-mode='ribbon'] .rb-view { overflow-y: clip; }
       .rb-strip { position: relative; will-change: transform; }
       /* Кусок ленты: по бокам обрезается, по вертикали нет (высокие ноты и лиги) */
       .rb-chunk { position: absolute; top: 0; clip-path: inset(-200px 0); }
       #score .rb-chunk > svg { display: block; max-width: none; overflow: visible; }
-      .rb-pin { position: absolute; left: 0; top: 0; background: #fff; opacity: 0; transition: opacity 300ms ease-out; pointer-events: none; box-shadow: 8px 0 14px -8px rgba(11, 18, 32, 0.28); }
-      .rb-pin.on { opacity: 1; }
       #score svg { display: block; width: 100%; height: auto; overflow: visible; }
-      #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
+      #score g.staff > path { stroke: rgba(20, 20, 20, 0.45); }
+      /* Номера тактов показывает экран (плашка и подписи строк) */
+      #score g.mNum { display: none; }
       .note-correct { fill: #2e9d4f; }
       .note-wrong { fill: #d64545; }
       .note-missed { fill: #b0b0b0; }
