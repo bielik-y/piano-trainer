@@ -42,6 +42,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { SidePanel } from '@/components/ui/side-panel';
 import { requestErrorText } from '@/features/library/errors';
 import { usePieces } from '@/features/library/queries';
+import { ProgressScrub, SCRUB_HEIGHT } from '@/features/notes/progress-scrub';
 import { useScoreXml } from '@/features/notes/queries';
 import { SettingsContent } from '@/features/notes/settings-content';
 import { useNotesSettings } from '@/features/notes/settings';
@@ -413,7 +414,7 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
           importantForAccessibility="no"
         />
       ) : null}
-      {loading ? <StaffSkeleton vertical={vertical} /> : null}
+      {loading ? <StaffSkeleton vertical={vertical} height={areaHeight} /> : null}
       {error ? (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{error}</Text>
@@ -517,8 +518,27 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
             ) : null}
             {plaques}
           </View>
-          <View style={[styles.hProgress, { left, width: areaWidth, bottom: insets.bottom + 12 }]}>
-            <ProgressBar fraction={fraction} />
+          {/* Полоска — перемотка: зона нажатия выше полоски, сама полоска на прежнем месте. */}
+          <View
+            style={[
+              styles.hProgress,
+              { left, width: areaWidth, bottom: insets.bottom + 12 + 1.5 - SCRUB_HEIGHT / 2 },
+            ]}
+          >
+            <ProgressScrub
+              fraction={fraction}
+              count={measures?.length ?? 0}
+              labelFor={(i) => measures?.[i]?.number ?? String(i + 1)}
+              onSeek={navigateToMeasure}
+              onStep={(d) =>
+                mode === 'ribbon' ? stepBar(d) : d > 0 ? goNext() : goPrev()
+              }
+              valueText={
+                range && measures
+                  ? `Такты ${measures[range.first]?.number ?? ''}–${measures[range.last]?.number ?? ''} из ${total}`
+                  : 'Ноты загружаются'
+              }
+            />
           </View>
           {/* Открыта панель настроек — колонку прячем: она легла бы поверх панели. */}
           {panelOpen ? null : (
@@ -615,35 +635,52 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   );
 }
 
-/** Заготовка нотного стана, пока ноты загружаются: две пятилинейки, мерцают. */
-function StaffSkeleton({ vertical }: { vertical: boolean }) {
+/** Толщина линии заготовки стана. */
+const SK_LINE = 2;
+
+/**
+ * Заготовка нотного стана, пока ноты загружаются, мерцает. Горизонтально — одна система из двух
+ * пятилиний по центру; вертикально — системы друг под другом на всю высоту области нот.
+ */
+function StaffSkeleton({ vertical, height }: { vertical: boolean; height: number }) {
   const o = useSharedValue(0.45);
   useEffect(() => {
     o.value = withRepeat(withTiming(1, { duration: 700 }), -1, true);
   }, [o]);
   const pulse = useAnimatedStyle(() => ({ opacity: o.value }));
+  const lineGap = vertical ? 7 : 11;
   const staff = (key: string) => (
-    <View key={key} style={{ gap: vertical ? 7 : 11 }}>
+    <View key={key} style={{ gap: lineGap }}>
       {[0, 1, 2, 3, 4].map((i) => (
         <View key={i} style={styles.skLine} />
       ))}
     </View>
   );
+  // Вертикально: система = два стана с промежутком 40, между системами 56; до нижнего края области,
+  // последняя система обрезается краем.
+  const staffH = 4 * lineGap + 5 * SK_LINE;
+  const systemH = staffH * 2 + 40;
+  const systems = vertical ? Math.max(1, Math.ceil((height - 24) / (systemH + 56))) : 1;
   return (
     <Animated.View
       style={[
         StyleSheet.absoluteFill,
         {
           justifyContent: vertical ? 'flex-start' : 'center',
-          gap: vertical ? 40 : 70,
+          gap: vertical ? 56 : 0,
           paddingTop: vertical ? 24 : 0,
+          overflow: 'hidden',
         },
         pulse,
       ]}
       accessibilityLabel="Загружаем ноты"
     >
-      {staff('a')}
-      {staff('b')}
+      {Array.from({ length: systems }, (_, i) => (
+        <View key={i} style={{ gap: vertical ? 40 : 70 }}>
+          {staff('a')}
+          {staff('b')}
+        </View>
+      ))}
     </Animated.View>
   );
 }
@@ -693,7 +730,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   vButtons: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  skLine: { height: 2, borderRadius: 1, backgroundColor: '#E6E1D8' },
+  skLine: { height: SK_LINE, borderRadius: 1, backgroundColor: '#E6E1D8' },
   errorBox: {
     position: 'absolute',
     left: 0,
