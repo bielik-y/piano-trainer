@@ -801,8 +801,40 @@ function drawChunk(r: Ribbon, index: number): { layoutMs: number; svgMs: number 
     bar.x0 = chunk.left + Math.round(edge.left - base);
     bar.x1 = chunk.left + Math.round(edge.right - base);
   });
+  addBarNumbers(chunk, r.staffTop - parseFloat(chunk.el.style.top || '0'));
   chunk.drawn = true;
   return timings;
+}
+
+/**
+ * Номера тактов над тактовыми чертами ленты — ориентир, какой это такт. Через N тактов, где N — «тактов на
+ * экране»: 1 — над каждым, 2 — 1, 3, 5…, 3 — 1, 4, 7…; номер из нот («0» у затакта, «12a»).
+ * staffTop — верхняя линия нотоносца в координатах куска.
+ */
+function addBarNumbers(chunk: Chunk, staffTop: number) {
+  const every = Math.max(1, Math.round(requireLayout().perScreen));
+  const box = chunk.el.getBoundingClientRect();
+  // То, что может торчать над станом у тактовой черты: ключ в начале куска, высокие ноты, знаки.
+  const glyphs = [...chunk.el.querySelectorAll('g.clef, g.keySig, g.meterSig, g.note, g.rest, g.accid')].map(
+    (g) => g.getBoundingClientRect(),
+  );
+  chunk.el.querySelectorAll('g.measure').forEach((measure, j) => {
+    const index = chunk.first + j;
+    if (index % every !== 0) return;
+    const edge = (measure.querySelector('g.staff > path') ?? measure).getBoundingClientRect();
+    const label = document.createElement('span');
+    label.className = 'rb-num';
+    label.textContent = measureInfos[index]?.number ?? String(index + 1);
+    label.style.left = `${Math.round(edge.left - box.left)}px`;
+    label.style.top = `${Math.round(staffTop)}px`;
+    chunk.el.appendChild(label);
+    // Цифра стоит над станом; если там уже что-то есть (верх скрипичного ключа), поднимаем её выше этого.
+    const own = label.getBoundingClientRect();
+    const above = glyphs
+      .filter((g) => g.right > own.left && g.left < own.right && g.top < box.top + staffTop)
+      .reduce((top, g) => Math.min(top, g.top - box.top), staffTop);
+    if (above < staffTop) label.style.top = `${Math.round(above)}px`;
+  });
 }
 
 /** Рисует (сразу) куски, которые пересекают отрезок ленты [from, to]. */
@@ -907,6 +939,7 @@ function ensureRibbon(): Ribbon {
     bar.x0 = Math.round(edge.left - base);
     bar.x1 = Math.round(edge.right - base);
   });
+  addBarNumbers(chunks[0]!, staffTop);
   chunks[0]!.drawn = true;
 
   post({

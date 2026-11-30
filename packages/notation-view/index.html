@@ -40,6 +40,11 @@
       /* Кусок ленты: по бокам обрезается, по вертикали нет (высокие ноты и лиги) */
       .rb-chunk { position: absolute; top: 0; clip-path: inset(-200px 0); }
       #score .rb-chunk > svg { display: block; max-width: none; overflow: visible; }
+      /* Номер такта над тактовой чертой ленты (через N тактов, main.ts addBarNumbers): у черты, над станом */
+      .rb-num {
+        position: absolute; transform: translate(2px, calc(-100% - 7px)); pointer-events: none; white-space: nowrap;
+        font: 600 13px/1 Onest, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #4f4b45;
+      }
       #score svg { display: block; width: 100%; height: auto; overflow: visible; }
       #score g.staff > path { stroke: rgba(20, 20, 20, 0.45); }
       /* Номера тактов показывает экран (плашка и подписи строк) */

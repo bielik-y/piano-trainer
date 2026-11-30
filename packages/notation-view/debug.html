@@ -34,6 +34,10 @@
       .rb-strip { position: relative; will-change: transform; }
       .rb-chunk { position: absolute; top: 0; clip-path: inset(-200px 0); }
       #score .rb-chunk > svg { display: block; max-width: none; overflow: visible; }
+      .rb-num {
+        position: absolute; transform: translate(2px, calc(-100% - 7px)); pointer-events: none; white-space: nowrap;
+        font: 600 13px/1 Onest, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #4f4b45;
+      }
       #score svg { display: block; width: 100%; height: auto; overflow: visible; }
       #score g.staff > path { stroke: rgba(11, 18, 32, 0.42); }
     </style>
