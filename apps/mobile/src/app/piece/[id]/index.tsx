@@ -1,9 +1,11 @@
 import { coverFromHue, type OmrJob, type Piece } from '@piano/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   ScrollView,
   StyleSheet,
   Text,
@@ -83,6 +85,15 @@ export default function PieceScreen() {
 
 type SheetApi = {
   full: boolean;
+  /**
+   * Прокрутка содержимого: оберните ScrollView в `<GestureDetector gesture={scroll}>` и передайте onScroll.
+   * Свайп шторки идёт по всей её площади; во весь экран вниз она тянется, только если содержимое
+   * прокручено к началу.
+   */
+  scroll: ReturnType<typeof Gesture.Native>;
+  onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  /** Открыта вложенная шторка (название, обложка): у неё свой свайп, общий отключаем. */
+  setNested: (open: boolean) => void;
   /** Раскрыть во весь экран (вложенная шторка переименования живёт внутри и нужна ей вся высота). */
   expand: () => void;
   close: (after?: () => void) => void;
@@ -96,9 +107,13 @@ function PieceSheet({ children }: { children: (api: SheetApi) => React.ReactNode
   const halfTop = Math.round(height * 0.36);
   const fullTop = insets.top + 8;
   const [full, setFull] = useState(false);
+  const [nested, setNested] = useState(false);
   const top = useSharedValue(height);
   const drag = useSharedValue(0);
   const scrim = useSharedValue(0);
+  const fullSV = useSharedValue(false);
+  const scrollY = useSharedValue(0);
+  const fromTop = useSharedValue(true);
   const closing = useRef(false);
   const fullNow = useRef(false);
 
@@ -111,6 +126,7 @@ function PieceSheet({ children }: { children: (api: SheetApi) => React.ReactNode
 
   const setLevel = (toFull: boolean) => {
     fullNow.current = toFull;
+    fullSV.value = toFull;
     setFull(toFull);
     top.value = withTiming(toFull ? fullTop : halfTop, { duration: 450, easing: EASE });
   };
@@ -128,16 +144,27 @@ function PieceSheet({ children }: { children: (api: SheetApi) => React.ReactNode
     after?.();
   };
 
+  // Свайп по всей шторке, как в шторке «Обложка». Во весь экран содержимое прокручивается: тогда вниз
+  // шторка тянется, только если жест начат у начала прокрутки, а вверх — всегда прокрутка.
+  const scroll = useMemo(() => Gesture.Native(), []);
   const pan = Gesture.Pan()
+    .enabled(!nested)
     .activeOffsetY([-8, 8])
+    .failOffsetX([-24, 24])
+    .simultaneousWithExternalGesture(scroll)
+    .onStart(() => {
+      fromTop.value = scrollY.value <= 1;
+    })
     .onUpdate((e) => {
-      drag.value = e.translationY;
+      const blocked = fullSV.value && (!fromTop.value || e.translationY < 0);
+      drag.value = blocked ? 0 : e.translationY;
     })
     .onEnd((e) => {
-      const dy = e.translationY;
+      const dy = drag.value;
       drag.value = withTiming(0, { duration: 250 });
-      if (dy > 90 || e.velocityY > 900) runOnJS(onDragDown)();
-      else if (dy < -60 || e.velocityY < -900) runOnJS(setLevel)(true);
+      if (fullSV.value && !fromTop.value) return;
+      if (dy > 90 || (dy > 0 && e.velocityY > 900)) runOnJS(onDragDown)();
+      else if (!fullSV.value && (dy < -60 || e.velocityY < -900)) runOnJS(setLevel)(true);
     });
   function onDragDown() {
     if (full) setLevel(false);
@@ -156,6 +183,11 @@ function PieceSheet({ children }: { children: (api: SheetApi) => React.ReactNode
     footer: (node) => (
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>{node}</View>
     ),
+    scroll,
+    onScroll: (e) => {
+      scrollY.value = e.nativeEvent.contentOffset.y;
+    },
+    setNested,
   };
 
   return (
@@ -163,8 +195,8 @@ function PieceSheet({ children }: { children: (api: SheetApi) => React.ReactNode
       <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
         <Pressable accessibilityLabel="Закрыть" onPress={() => close()} style={[StyleSheet.absoluteFill, styles.scrim]} />
       </Animated.View>
-      <Animated.View style={[styles.sheet, sheetStyle]} accessibilityViewIsModal>
-        <GestureDetector gesture={pan}>
+      <GestureDetector gesture={pan}>
+        <Animated.View style={[styles.sheet, sheetStyle]} accessibilityViewIsModal>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={full ? 'Свернуть' : 'Развернуть'}
@@ -173,9 +205,9 @@ function PieceSheet({ children }: { children: (api: SheetApi) => React.ReactNode
           >
             <View style={styles.grabBar} />
           </Pressable>
-        </GestureDetector>
-        {children(api)}
-      </Animated.View>
+          {children(api)}
+        </Animated.View>
+      </GestureDetector>
     </View>
   );
 }
@@ -195,6 +227,18 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
     if (startRename) api.expand();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const nested = renaming || picking;
+  useEffect(() => {
+    api.setNested(nested);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nested]);
+
+  const openRename = () => {
+    setMenu(false);
+    api.expand();
+    setRenaming(true);
+  };
 
   useEffect(() => {
     if (piece.openedAt === null && !marked.current) {
@@ -218,12 +262,7 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
 
   return (
     <>
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={styles.body}
-        scrollEnabled={api.full}
-        showsVerticalScrollIndicator={false}
-      >
+      <SheetScroll api={api}>
         <View style={styles.headRow}>
           <Press
             accessibilityRole="button"
@@ -240,17 +279,20 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
               <EditIcon size={13} strokeWidth={2.2} />
             </View>
           </Press>
-          <View style={{ flex: 1, minWidth: 0 }}>
+          <Pressable
+            style={{ flex: 1, minWidth: 0 }}
+            accessibilityRole="button"
+            accessibilityLabel={`${piece.title}, ${piece.composer ?? 'автор не указан'}. Изменить название и автора`}
+            onPress={openRename}
+          >
             {wasNew ? (
               <View style={{ marginBottom: 8 }}>
                 <Tag status="new" />
               </View>
             ) : null}
-            <Text style={styles.title} accessibilityRole="header">
-              {piece.title}
-            </Text>
+            <Text style={styles.title}>{piece.title}</Text>
             <Text style={styles.author}>{piece.composer ?? 'Автор не указан'}</Text>
-          </View>
+          </Pressable>
           <IconButton label="Ещё" onPress={() => setMenu(!menu)}>
             <MoreIcon />
           </IconButton>
@@ -302,7 +344,7 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
         ) : (
           <Text style={styles.pullHint}>Потяните вверх — подробнее</Text>
         )}
-      </ScrollView>
+      </SheetScroll>
 
       {api.footer(
         <>
@@ -326,18 +368,18 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
       )}
 
       {menu ? (
-        <View style={styles.menu} accessibilityRole="menu">
-          <MenuItem
-            icon={<EditIcon size={18} />}
-            label="Название и автор"
-            onPress={() => {
-              setMenu(false);
-              api.expand();
-              setRenaming(true);
-            }}
+        <>
+          {/* Тап в любое место шторки мимо меню закрывает меню (и не нажимает то, что под ним). */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            accessibilityLabel="Закрыть меню"
+            onPress={() => setMenu(false)}
           />
-          <MenuItem icon={<TrashIcon size={18} color={colors.redInk} />} label="Удалить" danger onPress={remove} />
-        </View>
+          <View style={styles.menu} accessibilityRole="menu">
+            <MenuItem icon={<EditIcon size={18} />} label="Название и автор" onPress={openRename} />
+            <MenuItem icon={<TrashIcon size={18} color={colors.redInk} />} label="Удалить" danger onPress={remove} />
+          </View>
+        </>
       ) : null}
       <RenameSheet piece={piece} open={renaming} onClose={() => setRenaming(false)} />
       <CoverPicker piece={piece} open={picking} onClose={() => setPicking(false)} />
@@ -374,7 +416,7 @@ function JobView({ job, api }: { job: OmrJob; api: SheetApi }) {
   const failure = failureText(job.error?.code);
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body}>
+    <SheetScroll api={api}>
       <View style={styles.headRow}>
         <Cover cover={coverFromHue(job.hue)} size={76} radius={18} gray={failed} style={styles.cover} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -409,7 +451,26 @@ function JobView({ job, api }: { job: OmrJob; api: SheetApi }) {
           <Text style={styles.errnote}>Название, автор, размер и темп появятся после распознавания.</Text>
         </View>
       )}
-    </ScrollView>
+    </SheetScroll>
+  );
+}
+
+/** Содержимое шторки: прокручивается только во весь экран и не мешает свайпу шторки. */
+function SheetScroll({ api, children }: { api: SheetApi; children: React.ReactNode }) {
+  return (
+    <GestureDetector gesture={api.scroll}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.body}
+        scrollEnabled={api.full}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        onScroll={api.onScroll}
+        scrollEventThrottle={16}
+      >
+        {children}
+      </ScrollView>
+    </GestureDetector>
   );
 }
 
