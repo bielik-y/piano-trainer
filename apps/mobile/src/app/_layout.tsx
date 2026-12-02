@@ -99,6 +99,7 @@ export default function RootLayout() {
                 options={{ headerShown: true, title: 'Результат распознавания' }}
               />
               <Stack.Screen name="lesson" options={{ headerShown: true, title: 'Урок дня' }} />
+              <Stack.Screen name="instrument" />
             </Stack>
           </ToastProvider>
         </ThemeProvider>

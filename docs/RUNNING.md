@@ -129,6 +129,31 @@ $env:EXPO_TOKEN = Get-Content "$HOME\.expo-token"; npx expo whoami
 
 Токен — это доступ к аккаунту Expo: не коммить его и никому не отправляй.
 
-## С фазы 1 (нативный MIDI-модуль)
+## Dev-сборка для iPhone (нативный модуль MIDI)
 
-Expo Go перестанет подходить: понадобится своя dev-сборка приложения через EAS. Инструкцию добавим сюда, когда дойдём до этого шага.
+В Expo Go нет модуля `expo-midi`: приложение там работает, но вместо пианино на экране «Инструмент» доступна только экранная клавиатура. Чтобы пианино подключалось, нужна своя dev-сборка через EAS. Её пересобирают после каждой правки нативного кода (`apps/mobile/modules/expo-midi/ios`), правки JS подхватываются без пересборки.
+
+Нужно один раз:
+
+1. Платный аккаунт **Apple Developer Program**: без него EAS не подпишет сборку для установки на iPhone.
+2. На iPhone включить **Режим разработчика**: Настройки → Конфиденциальность и безопасность → Режим разработчика.
+3. Привязать проект к аккаунту Expo и зарегистрировать iPhone:
+   ```powershell
+   cd D:\Projects\piano-trainer\apps\mobile
+   $env:EXPO_TOKEN = Get-Content "$HOME\.expo-token"
+   npx eas-cli@latest init
+   npx eas-cli@latest device:create
+   ```
+   `init` запишет `extra.eas.projectId` в `app.json` — это изменение коммитится. `device:create` даёт ссылку: открой её на iPhone и установи профиль.
+
+Сборка (15–30 минут в облаке, профиль `development` из `apps/mobile/eas.json`):
+
+```powershell
+cd D:\Projects\piano-trainer\apps\mobile
+$env:EXPO_TOKEN = Get-Content "$HOME\.expo-token"
+npx eas-cli@latest build --profile development --platform ios
+```
+
+При первой сборке EAS попросит войти в Apple ID, чтобы создать сертификат и профиль подписи: логин, пароль и код подтверждения вводятся вручную. Готовую сборку ставь на iPhone по QR-коду или ссылке из вывода команды.
+
+Запуск: `pnpm dev:mobile`, затем открыть приложение Piano Trainer на iPhone (не Expo Go). Открыть проект в Expo Go по-прежнему можно: `pnpm dev:mobile --go`.
