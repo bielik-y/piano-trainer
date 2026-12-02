@@ -5,6 +5,8 @@
  */
 import type { Hands, MeasureRange, PracticeScore } from '@piano/score-core';
 
+export * from './midi';
+
 // --- Ввод ---
 
 /** Событие с MIDI-клавиатуры (или экранной клавиатуры в dev). */
