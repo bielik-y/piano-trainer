@@ -20,7 +20,7 @@ export class DevicesController {
       'вставьте его.',
   })
   @ApiResponse({ status: 201, schema: schemaRef('DeviceRegistration') })
-  register(): DeviceRegistration {
+  register(): Promise<DeviceRegistration> {
     return this.devices.register();
   }
 }

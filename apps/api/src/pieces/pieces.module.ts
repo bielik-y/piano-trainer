@@ -8,6 +8,7 @@ import { LocalFileStorage, PIECE_FILES } from '../storage/file-storage.js';
 import { PieceRepository, SqlitePieceRepository } from './piece-repository.js';
 import { PiecesController } from './pieces.controller.js';
 import { PiecesService } from './pieces.service.js';
+import { StarterLibrary } from './starter-library.js';
 
 // Библиотека пьес: app.sqlite + файлы на диске. На сервере — Postgres и S3.
 @Module({
@@ -25,6 +26,7 @@ import { PiecesService } from './pieces.service.js';
       useFactory: (config: AppConfig) => new LocalFileStorage(config.libraryDir),
     },
     PiecesService,
+    StarterLibrary,
   ],
 })
 export class PiecesModule {}
