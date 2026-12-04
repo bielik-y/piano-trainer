@@ -1,0 +1,102 @@
+/* Обложка произведения — перенос V1Cover.dc.html (холст). */
+
+.root {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  background: #eeeae3;
+  /* Зерно в режиме overlay смешивается только с самой обложкой, а не с фоном страницы. */
+  isolation: isolate;
+}
+
+.root svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* С ошибками — обесцвечена. */
+.gray {
+  filter: grayscale(1) brightness(0.97);
+}
+
+/*
+ * Зерно — PNG-тайл 160×160 вместо feTurbulence в каждой обложке. Непрозрачность подобрана замером
+ * по макету: разброс яркости от feTurbulence (.72/.68) даёт этот тайл при .1, а осветление, которое
+ * давал полупрозрачный серый шум, повторяет дымка в SVG (см. cover.tsx).
+ */
+.grain {
+  position: absolute;
+  inset: 0;
+  /* background-image задаётся в cover.tsx из импорта grain.png. */
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  opacity: 0.1;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* Туман медленно дрейфует, линза в круге поворачивается, формы чуть поднимаются. */
+.d1 {
+  animation: drift1 14s ease-in-out infinite alternate;
+}
+
+.d2 {
+  animation: drift2 18s ease-in-out infinite alternate;
+}
+
+.tn {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: turn 20s ease-in-out infinite alternate;
+}
+
+.rs {
+  animation: rise 16s ease-in-out infinite alternate;
+}
+
+/* Сдвиги в px внутри SVG — это единицы viewBox 100×100, как в макете. */
+@keyframes drift1 {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(4px, 3px);
+  }
+}
+
+@keyframes drift2 {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(-4px, 2px);
+  }
+}
+
+@keyframes turn {
+  from {
+    transform: rotate(0deg) translate(0, 0);
+  }
+  to {
+    transform: rotate(-7deg) translate(2px, -2px);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(-1px, -3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .d1,
+  .d2,
+  .tn,
+  .rs {
+    animation: none;
+  }
+}

@@ -1,0 +1,182 @@
+/* Клавиатура: полоска 88 клавиш и крупная на две октавы (V1Profile, «Проверка клавиш»). */
+.wrap {
+  position: relative;
+  padding: 3px 0;
+}
+.strip {
+  position: relative;
+  display: flex;
+  height: 46px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #fdfcfa;
+  box-shadow: inset 0 0 0 1px rgba(60, 50, 35, 0.1);
+}
+.strip.small {
+  height: 40px;
+}
+.dim {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+.sw {
+  flex: 1;
+  border-right: 1px solid rgba(60, 50, 35, 0.1);
+  transition: background 0.12s;
+}
+.sb {
+  position: absolute;
+  top: 0;
+  height: 58%;
+  border-radius: 0 0 2px 2px;
+  background: #2a2724;
+  transition: background 0.12s;
+}
+.sw.on {
+  background: var(--blue);
+}
+.sb.on {
+  background: #6e90f0;
+}
+/* Рамка окна крупной клавиатуры на полоске */
+.window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 2px solid var(--blue);
+  border-radius: 9px;
+  pointer-events: none;
+  transition: left 0.4s var(--ease);
+}
+
+.keyboard {
+  position: relative;
+  display: flex;
+  height: 132px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fdfcfa;
+  box-shadow:
+    0 0 0 1px rgba(60, 50, 35, 0.12),
+    3px 4px 10px rgba(165, 152, 132, 0.22);
+  touch-action: none;
+}
+.wk {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 0 8px;
+  border: 0;
+  border-right: 1px solid rgba(60, 50, 35, 0.12);
+  background: linear-gradient(#ffffff, #f5f2ec);
+  color: var(--ink3);
+  font-size: 9px;
+  font-weight: 700;
+  transition: background 0.1s;
+}
+.wk.on {
+  background: linear-gradient(#5c82ee, var(--blue));
+  color: #fff;
+}
+.bk {
+  position: absolute;
+  top: 0;
+  height: 60%;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(#36322e, #141414);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.22);
+  transition: background 0.1s;
+}
+.bk.on {
+  background: linear-gradient(#7c9bf2, #2a5be0);
+}
+.interactive .wk,
+.interactive .bk {
+  cursor: pointer;
+}
+
+/* Показания: последняя нота с силой удара и педаль */
+.live {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.last {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  border-radius: var(--r-tile);
+  background: var(--bg);
+  box-shadow: var(--in);
+}
+.last b {
+  display: block;
+  margin-top: 4px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.label {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+}
+.vel {
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--line);
+}
+.vel i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--blue);
+  transition: width 0.15s;
+}
+.pedal {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 104px;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: var(--bg);
+  box-shadow: var(--in);
+  text-align: left;
+}
+.pedal.on {
+  background: var(--blue-tint);
+  box-shadow: inset 0 0 0 1.5px rgba(30, 79, 216, 0.35);
+}
+.pedalValue {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink3);
+}
+.pedal.on .pedalValue {
+  color: var(--blue);
+}
+.pedalValue i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #c9c3b9;
+}
+.pedal.on .pedalValue i {
+  background: var(--blue);
+  box-shadow: 0 0 0 4px rgba(30, 79, 216, 0.18);
+}
+button.pedal {
+  cursor: pointer;
+}

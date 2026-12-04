@@ -1,34 +1,18 @@
-import { NavLink, Outlet } from 'react-router';
+import { Outlet } from 'react-router';
 
-import styles from './tabs-layout.module.css';
-
-/** Порядок и подписи — как в Dock приложения apps/mobile. */
-const TABS = [
-  { to: '/today', label: 'Сегодня' },
-  { to: '/', label: 'Библиотека' },
-  { to: '/profile', label: 'Профиль' },
-] as const;
+import { Dock } from '@/ui/dock';
+import { useToast } from '@/ui/toast';
 
 /**
- * Вкладки «Сегодня», «Библиотека», «Профиль». Каркас этапа 1: простая навигация;
- * таб-бар с кнопкой «+» по макету — этап 2 (docs/WEB_PLAN.md).
+ * Вкладки «Сегодня», «Библиотека», «Профиль» с таб-баром и кнопкой «+».
+ * Шторка «Новое произведение» и точка статуса инструмента — этапы 3 и 5 (docs/WEB_PLAN.md).
  */
 export function TabsLayout() {
+  const toast = useToast();
   return (
     <>
       <Outlet />
-      <nav className={styles.tabs} aria-label="Разделы">
-        {TABS.map((tab) => (
-          <NavLink
-            key={tab.to}
-            to={tab.to}
-            end
-            className={({ isActive }) => (isActive ? `${styles.tab} ${styles.active}` : styles.tab)}
-          >
-            {tab.label}
-          </NavLink>
-        ))}
-      </nav>
+      <Dock onAdd={() => toast('Добавление нот — следующий этап веб-клиента')} />
     </>
   );
 }

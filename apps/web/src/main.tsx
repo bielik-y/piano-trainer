@@ -12,6 +12,7 @@ import { RouterProvider } from 'react-router/dom';
 
 import { createQueryClient, persistOptions } from './app/query-client';
 import { router } from './app/router';
+import { ToastProvider } from './ui/toast';
 
 const queryClient = createQueryClient();
 
@@ -21,7 +22,9 @@ if (!root) throw new Error('Нет элемента #root в index.html');
 createRoot(root).render(
   <StrictMode>
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </PersistQueryClientProvider>
   </StrictMode>,
 );

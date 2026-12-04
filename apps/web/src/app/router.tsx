@@ -74,5 +74,9 @@ export const router = createBrowserRouter([
       />
     ),
   },
+  // Витрина дизайн-системы — только в разработке, в сборку не попадает.
+  ...(import.meta.env.DEV
+    ? [{ path: 'dev/ui', lazy: async () => ({ Component: (await import('@/routes/dev-ui')).DevUiScreen }) }]
+    : []),
   { path: '*', element: <Navigate to="/" replace /> },
 ]);

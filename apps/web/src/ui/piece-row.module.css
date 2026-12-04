@@ -1,0 +1,126 @@
+/* Строка библиотеки (V1Library .row): 76, r18, фон bg на молочной панели. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  height: 76px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--r-row);
+  background: var(--bg);
+  box-shadow: var(--up-s);
+  transition: transform 0.2s var(--ease);
+}
+.row:active {
+  transform: scale(0.985);
+}
+.enter {
+  animation: rowIn 0.8s var(--ease);
+}
+.main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.main:disabled {
+  cursor: default;
+}
+.cover {
+  flex: none;
+  border-radius: 12px;
+  box-shadow: var(--shadow-cover);
+}
+.meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.placeholder {
+  color: var(--ink3);
+  font-weight: 500;
+}
+.subLine {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fail {
+  color: var(--red-ink);
+}
+.progress {
+  margin-top: 2px;
+}
+.tag {
+  flex: none;
+  margin-left: 8px;
+}
+.more {
+  margin-left: 2px;
+}
+
+/* Обложка-кнопка шторки произведения с карандашом */
+.coverButton {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease);
+}
+.coverButton:active {
+  transform: scale(0.95);
+}
+.pencil {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--up-s);
+  color: var(--ink);
+}
+
+@keyframes rowIn {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+    filter: blur(6px);
+  }
+  60% {
+    transform: scale(1.01);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}

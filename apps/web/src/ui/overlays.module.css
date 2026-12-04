@@ -1,0 +1,184 @@
+/* Боковая панель (настройки нот горизонтально), тост и меню «⋯». */
+
+/* --- Боковая панель: 340, r28, внутри безопасной зоны --- */
+.sideLayer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scrim);
+}
+.sideScrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim-notes);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  touch-action: none;
+}
+.sideShown .sideScrim {
+  opacity: 1;
+  transition-duration: 0.35s;
+}
+.side {
+  position: absolute;
+  top: max(var(--safe-top), 10px);
+  bottom: calc(max(var(--safe-bottom), 10px) + 2px);
+  right: max(var(--safe-right), 10px);
+  display: flex;
+  width: min(340px, calc(100vw - 20px));
+  border-radius: var(--r-side);
+  background: var(--bg);
+  box-shadow: var(--shadow-panel);
+  outline: none;
+  touch-action: pan-y;
+  transform: translateX(calc(100% + 80px));
+  transition: transform 0.4s var(--ease);
+}
+.sideShown .side {
+  transform: translateX(var(--drag, 0px));
+  transition-duration: 0.5s;
+}
+.sideShown .side.dragging {
+  transition: none;
+  user-select: none;
+}
+.grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+}
+.grip i {
+  display: block;
+  width: 5px;
+  height: 40px;
+  border-radius: 5px;
+  background: var(--handle);
+}
+.sideBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px 18px 16px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.sideBody::-webkit-scrollbar {
+  display: none;
+}
+
+/* --- Тост: тёмная плашка над таб-баром --- */
+.toastWrap {
+  position: fixed;
+  left: calc(var(--pad) + var(--safe-left));
+  right: calc(var(--pad) + var(--safe-right));
+  bottom: calc(var(--safe-bottom) + 84px);
+  z-index: var(--z-toast);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+  min-height: 52px;
+  padding: 6px 8px 6px 18px;
+  border-radius: var(--r-row);
+  background: var(--toast-bg);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: var(--shadow-toast);
+  pointer-events: auto;
+  animation: toastIn 0.45s var(--ease);
+}
+.toastOut {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+.toastAction {
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--toast-link);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* --- Меню «⋯»: всплывает над содержимым, тап мимо закрывает --- */
+.menuVeil {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+.menu {
+  position: absolute;
+  z-index: var(--z-menu);
+  min-width: 190px;
+  padding: 6px;
+  border-radius: var(--r-row);
+  background: var(--card);
+  box-shadow: var(--up);
+  animation: menuIn 0.2s var(--ease);
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.menu button:active,
+.menu button:focus-visible {
+  background: var(--press);
+}
+.menu .danger {
+  color: var(--red-ink);
+}
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

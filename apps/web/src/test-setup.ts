@@ -1,3 +1,6 @@
+import { cleanup } from '@testing-library/react';
+import { afterEach } from 'vitest';
+
 /**
  * В Node 25+ есть свой глобальный localStorage (без --localstorage-file он undefined). Vitest не
  * перекрывает его хранилищем happy-dom, поэтому тестам даём простое хранилище в памяти.
@@ -31,3 +34,6 @@ class MemoryStorage implements Storage {
 }
 
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: new MemoryStorage() });
+
+// Testing Library чистит DOM после теста сама только с глобальными хуками Vitest (globals: true).
+afterEach(() => cleanup());
