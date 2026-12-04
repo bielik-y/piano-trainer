@@ -36,6 +36,12 @@ if (!existsSync(notationBundle) || statSync(notationBundle).mtimeMs < newestSour
   if (build.status !== 0) process.exit(build.status ?? 1);
 }
 
+// Веб-версия: страница и API на одном адресе через прокси (scripts/web-proxy.mjs).
+if (process.argv.includes('--web')) {
+  const { startWebProxy } = await import('./web-proxy.mjs');
+  startWebProxy();
+}
+
 const child = spawn('npx', ['expo', 'start', ...process.argv.slice(2)], {
   cwd: join(import.meta.dirname, '..', 'apps', 'mobile'),
   env,

@@ -10,7 +10,7 @@ import {
   type Density,
   type Flip,
 } from '@piano/notation-view/paging';
-import { useKeepAwake } from 'expo-keep-awake';
+import { useKeepAwake } from '@/services/keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';

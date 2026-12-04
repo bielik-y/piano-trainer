@@ -38,6 +38,7 @@ pnpm-монорепо + Turborepo. Пакеты `@piano/*`.
 pnpm install
 pnpm typecheck && pnpm test     # все пакеты через turbo
 pnpm dev:mobile                 # Expo dev-сервер, берёт EXPO_TOKEN из ~/.expo-token
+pnpm dev:web                    # веб-версия в локальной сети: прокси :8080 (страница + /v1 → API)
 pnpm dev:api                    # API на :3000, префикс /v1
 pnpm infra:up                   # Postgres/Redis/MinIO (нужен Docker)
 cd services/omr-worker && uv sync && uv run pytest

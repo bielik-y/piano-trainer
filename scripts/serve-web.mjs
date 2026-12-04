@@ -1,0 +1,96 @@
+// Готовая веб-версия (apps/mobile/dist после `pnpm build:web`) в локальной сети.
+// Статика со сжатием gzip и кэшем, маршруты приложения → index.html, /v1/… → API (localhost:3000).
+// Тот же адрес и порт, что у `pnpm dev:web` (8080): токен устройства в localStorage сохраняется.
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createServer, request } from 'node:http';
+import { networkInterfaces } from 'node:os';
+import { extname, join, normalize, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+const ROOT = resolve(import.meta.dirname, '..', 'apps', 'mobile', 'dist');
+const PORT = Number(process.env.WEB_PORT ?? 8080);
+const API = { host: 'localhost', port: Number(process.env.API_PORT ?? 3000) };
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
+  '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
+};
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg', '.ttf', '.wasm']);
+// Имена с хешем содержимого (entry-a40376bb….js, index.109e5301….html) можно кэшировать навсегда.
+const HASHED = /[.-][0-9a-f]{16,}\./;
+
+if (!existsSync(join(ROOT, 'index.html'))) {
+  console.error(`Нет сборки в ${ROOT}. Сначала: pnpm build:web`);
+  process.exit(1);
+}
+
+/** Файлы читаются и сжимаются один раз: сборка во время работы сервера не меняется. */
+const cache = new Map();
+function load(file) {
+  let entry = cache.get(file);
+  if (!entry) {
+    const ext = extname(file);
+    const raw = readFileSync(file);
+    entry = { raw, gz: COMPRESSIBLE.has(ext) ? gzipSync(raw, { level: 9 }) : null, type: TYPES[ext] };
+    cache.set(file, entry);
+  }
+  return entry;
+}
+
+function resolveFile(urlPath) {
+  const rel = normalize(decodeURIComponent(urlPath)).replace(/^([/\\])+/, '');
+  const file = join(ROOT, rel);
+  if (file.startsWith(ROOT) && existsSync(file) && statSync(file).isFile()) return file;
+  return null;
+}
+
+function proxyToApi(req, res) {
+  const upstream = request(
+    { ...API, path: req.url, method: req.method, headers: { ...req.headers, host: `${API.host}:${API.port}` } },
+    (apiRes) => {
+      res.writeHead(apiRes.statusCode ?? 502, apiRes.headers);
+      apiRes.pipe(res);
+    },
+  );
+  upstream.on('error', () => {
+    if (res.headersSent) return res.destroy();
+    res.writeHead(502, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ code: 'network', message: 'API не запущен: pnpm dev:api' }));
+  });
+  req.pipe(upstream);
+}
+
+createServer((req, res) => {
+  const url = new URL(req.url ?? '/', 'http://local');
+  if (url.pathname.startsWith('/v1/')) return proxyToApi(req, res);
+
+  // Ассеты Expo лежат в dist/assets/…; маршруты приложения (/piece/…/notes) — это index.html.
+  const file = resolveFile(url.pathname) ?? join(ROOT, 'index.html');
+  const { raw, gz, type } = load(file);
+  const gzip = gz && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
+  const headers = {
+    'Content-Type': type ?? 'application/octet-stream',
+    'Cache-Control': HASHED.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache',
+    Vary: 'Accept-Encoding',
+  };
+  if (gzip) headers['Content-Encoding'] = 'gzip';
+  const body = gzip ? gz : raw;
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : body);
+}).listen(PORT, '0.0.0.0', () => {
+  console.log('\nВеб-версия Piano Trainer (готовая сборка):');
+  for (const list of Object.values(networkInterfaces())) {
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) console.log(`  http://${a.address}:${PORT}`);
+  }
+  console.log('API запускается отдельно: pnpm dev:api\n');
+});
