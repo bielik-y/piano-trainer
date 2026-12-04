@@ -7,8 +7,8 @@ import { Press, RoundButton } from '@/components/ui/controls';
 import { caps, colors, fonts, shadows } from '@/theme/tokens';
 
 const TABS: Record<string, { label: string; Icon: typeof TodayIcon }> = {
-  index: { label: 'Сегодня', Icon: TodayIcon },
-  library: { label: 'Библиотека', Icon: LibraryIcon },
+  today: { label: 'Сегодня', Icon: TodayIcon },
+  index: { label: 'Библиотека', Icon: LibraryIcon },
   profile: { label: 'Профиль', Icon: ProfileIcon },
 };
 
