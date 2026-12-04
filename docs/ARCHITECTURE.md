@@ -3,6 +3,8 @@
 > Рабочее название: **piano-trainer** (кандидаты: NoteQuest, Piece by Piece, My Repertoire).
 > Описание идеи: [IDEA.md](./IDEA.md). План работ: [ROADMAP.md](./ROADMAP.md).
 
+> **Решение от 2026-12-04: клиент переезжает с Expo / React Native на веб — React + Vite, `apps/web`.** Он работает в MIDIWeb Browser на iPhone, MIDI — через Web MIDI по USB. `apps/mobile` заморожен. Разделы ниже ещё описывают мобильное приложение; они обновятся на этапе 7 [WEB_PLAN.md](./WEB_PLAN.md). Что меняется: экраны — React Router и DOM вместо expo-router и RN; MIDI — Web MIDI вместо `expo-midi`, метка события — `MIDIMessageEvent.timeStamp` на шкале `performance.now()`; нотный стан — тот же бандл Verovio в `<iframe>` вместо WebView; кэш — `localStorage` вместо AsyncStorage и SQLite. Пакеты, API и воркер не меняются.
+
 ## 1. Ключевые принципы
 
 1. **Offline-first, библиотека на сервере.** Разучивание, режим игры, прогресс и стрики работают без сети. Решение 2026-11-09: **источник правды для библиотеки пьес — сервер** (`/v1/pieces`), телефон держит её кэш в SQLite и подтягивает изменения по `updatedSince` (§8.1). Прогресс, попытки и стрики пока живут только на устройстве; их перенос — вместе с `sync`.

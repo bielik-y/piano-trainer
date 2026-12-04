@@ -11,7 +11,8 @@
 
 pnpm-монорепо + Turborepo. Пакеты `@piano/*`.
 
-- `apps/mobile` — Expo (SDK 58) + expo-router, iOS + Android, только dev client. Свои правила в `apps/mobile/AGENTS.md`: Expo-API сверять с документацией нужной версии SDK, нативные пакеты ставить через `npx expo install`, не трогать `ios/`/`android/` (CNG).
+- `apps/web` — **основной клиент (в работе)**: React + Vite, работает в MIDIWeb Browser на iPhone, MIDI через Web MIDI по USB. Вид — по макету «Мягкий звук», функции — по `apps/mobile`. План и решения: `docs/WEB_PLAN.md`.
+- `apps/mobile` — **заморожен** с 2026-12-04, образец поведения для `apps/web`, новые функции сюда не добавляем. Expo (SDK 58) + expo-router, iOS + Android, только dev client. Свои правила в `apps/mobile/AGENTS.md`: Expo-API сверять с документацией нужной версии SDK, нативные пакеты ставить через `npx expo install`, не трогать `ios/`/`android/` (CNG).
 - `apps/api` — NestJS 12 + Fastify, ESM (импорты с суффиксом `.js`), Vitest. Модули: `health`, `devices` (анонимный токен), `omr`, `pieces` (библиотека). SQLite через `node:sqlite`, миграции — SQL-файлы в `packages/contracts/sql`.
 - `packages/score-core` — модель партитуры (`PracticeScore`), MusicXML/MXL/MEI, фрагменты, проверка тактов.
 - `packages/practice-engine` — матчер нот (режимы `wait`/`tempo`), оценка попыток, статусы фрагментов, повторения, уроки, стрики.
