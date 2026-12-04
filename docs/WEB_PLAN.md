@@ -182,7 +182,10 @@ apps/web/
 
 **Готово, когда:** выполнен критерий §11.
 
-### Этап 1. Каркас `apps/web` (M)
+### Этап 1. Каркас `apps/web` (M) 🟨 код готов 2026-12-04, ждёт проверки на iPhone
+
+Сделано: React Router 8 (актуальная версия, тот же режим библиотеки, что у 7), React Compiler через `@rolldown/plugin-babel`, Vite 8 и Vitest 4, как в монорепо; клиент API с 6 тестами; маршруты с заглушками; библиотека — пока простой список пьес. В браузере на компьютере проверено: регистрация через прокси, стартовая библиотека, переходы, кэш и токен в `localStorage`, шрифт; `serve:web` раздаёт сборку с gzip и кэшем. Особенность тестов: в Node 26 свой глобальный `localStorage` перекрывает хранилище happy-dom, поэтому `src/test-setup.ts` подставляет хранилище в памяти.
+
 - Vite + React + TS, `tsconfig` от `tsconfig.base.json`, `typecheck` и `test` в turbo.
 - Проверить, что Vite берёт `@piano/*` из исходников (`exports` → `src/index.ts`) и что zod из `contracts` собирается.
 - `vite.config.ts`: `server.host: true`, порт 8080, proxy `/v1` → `localhost:3000`. Это заменяет `scripts/web-proxy.mjs`.

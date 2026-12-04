@@ -1,4 +1,5 @@
-// Готовая веб-версия (apps/mobile/dist после `pnpm build:web`) в локальной сети.
+// Готовая веб-версия в локальной сети: apps/web/dist после `pnpm build:web`, с `--expo` —
+// прежняя версия на Expo (apps/mobile/dist после `pnpm build:web:expo`).
 // Статика со сжатием gzip и кэшем, маршруты приложения → index.html, /v1/… → API (localhost:3000).
 // Тот же адрес и порт, что у `pnpm dev:web` (8080): токен устройства в localStorage сохраняется.
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -7,7 +8,8 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-const ROOT = resolve(import.meta.dirname, '..', 'apps', 'mobile', 'dist');
+const EXPO = process.argv.includes('--expo');
+const ROOT = resolve(import.meta.dirname, '..', 'apps', EXPO ? 'mobile' : 'web', 'dist');
 const PORT = Number(process.env.WEB_PORT ?? 8080);
 const API = { host: 'localhost', port: Number(process.env.API_PORT ?? 3000) };
 
@@ -25,11 +27,12 @@ const TYPES = {
   '.wasm': 'application/wasm',
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg', '.ttf', '.wasm']);
-// Имена с хешем содержимого (entry-a40376bb….js, index.109e5301….html) можно кэшировать навсегда.
-const HASHED = /[.-][0-9a-f]{16,}\./;
+// Имена с хешем содержимого можно кэшировать навсегда: у Expo — entry-a40376bb….js, index.109e5301….html,
+// у Vite — всё в dist/assets (index-BcD3f2aZ.js).
+const HASHED = EXPO ? /[.-][0-9a-f]{16,}\./ : /[\\/]assets[\\/][^\\/]+-[\w-]{8}\.\w+$/;
 
 if (!existsSync(join(ROOT, 'index.html'))) {
-  console.error(`Нет сборки в ${ROOT}. Сначала: pnpm build:web`);
+  console.error(`Нет сборки в ${ROOT}. Сначала: pnpm build:web${EXPO ? ':expo' : ''}`);
   process.exit(1);
 }
 
@@ -73,7 +76,7 @@ createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://local');
   if (url.pathname.startsWith('/v1/')) return proxyToApi(req, res);
 
-  // Ассеты Expo лежат в dist/assets/…; маршруты приложения (/piece/…/notes) — это index.html.
+  // Ассеты лежат в dist/assets/…; маршруты приложения (/piece/…/notes) — это index.html.
   const file = resolveFile(url.pathname) ?? join(ROOT, 'index.html');
   const { raw, gz, type } = load(file);
   const gzip = gz && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));

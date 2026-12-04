@@ -1,0 +1,40 @@
+{
+  "name": "@piano/web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/onest": "^5.3.1",
+    "@piano/contracts": "workspace:*",
+    "@piano/practice-engine": "workspace:*",
+    "@piano/score-core": "workspace:*",
+    "@tanstack/query-sync-storage-persister": "^5.108.4",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-query-persist-client": "^5.108.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-router": "^8.5.3"
+  },
+  "devDependencies": {
+    "@babel/core": "^8.1.5",
+    "@piano/notation-view": "workspace:*",
+    "@rolldown/plugin-babel": "^0.3.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/babel__core": "^7.20.5",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.5",
+    "vitest": "^4.1.2"
+  }
+}
