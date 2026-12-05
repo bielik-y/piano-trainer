@@ -65,7 +65,10 @@ export const routes: RouteObject[] = [
       },
       // Витрина дизайн-системы — только в разработке, в сборку не попадает.
       ...(import.meta.env.DEV
-        ? [{ path: 'dev/ui', lazy: async () => ({ Component: (await import('@/routes/dev-ui')).DevUiScreen }) }]
+        ? [
+            { path: 'dev/ui', lazy: async () => ({ Component: (await import('@/routes/dev-ui')).DevUiScreen }) },
+            { path: 'dev/covers', lazy: async () => ({ Component: (await import('@/routes/dev-covers')).DevCoversScreen }) },
+          ]
         : []),
       { path: '*', element: <Navigate to="/" replace /> },
     ],
