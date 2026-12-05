@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import { NextButton } from './controls';
 import s from './dock.module.css';
@@ -15,15 +15,18 @@ const TABS = [
  * profileDot — цвет точки статуса инструмента на вкладке «Профиль» (нет — точки нет).
  */
 export function Dock({ onAdd, profileDot }: { onAdd: () => void; profileDot?: string }) {
+  const { pathname } = useLocation();
+  // Шторка произведения (/piece/…) открыта поверх библиотеки — вкладка остаётся активной.
+  const active = (to: string) => (to === '/' ? pathname === '/' || pathname.startsWith('/piece/') : pathname === to);
   return (
     <>
       <nav className={s.dock} aria-label="Разделы">
         {TABS.map(({ to, label, Icon }) => (
-          <NavLink key={to} to={to} end className={s.tab}>
+          <Link key={to} to={to} className={s.tab} aria-current={active(to) ? 'page' : undefined}>
             <Icon size={22} />
             {label}
             {to === '/profile' && profileDot ? <span className={s.dot} style={{ background: profileDot }} aria-hidden="true" /> : null}
-          </NavLink>
+          </Link>
         ))}
       </nav>
       <NextButton label="Добавить произведение" className={s.fab} onClick={onAdd}>

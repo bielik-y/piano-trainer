@@ -1,6 +1,6 @@
 import type { PieceCover } from '@piano/contracts';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { RoundButton } from './controls';
 import { ProgressBar } from './content';
@@ -19,6 +19,8 @@ type PieceRowProps = {
   /** Нижняя строка капсом: автор, «Распознано 2 из 3 страниц», текст ошибки. */
   sub: ReactNode;
   subTone?: 'fail';
+  /** Синяя ссылка в конце подстроки («· Указать»): своё нажатие, строку не открывает. */
+  subAction?: { label: string; onClick: () => void };
   /** Полоска распознавания 0…1 (нет — нет полоски). */
   progress?: number | null;
   tag?: ReactNode;
@@ -35,12 +37,31 @@ type PieceRowProps = {
 
 /** Строка библиотеки: обложка 56, название, подстрока, тег и «⋯». */
 export function PieceRow(p: PieceRowProps) {
+  const navigate = useNavigate();
   const body = (
     <>
       <Cover cover={p.cover} size={56} radius={12} gray={p.gray} className={s.cover} />
       <span className={s.meta}>
         <span className={cx(s.title, p.placeholder && s.placeholder)}>{p.title}</span>
-        <span className={cx('sub', s.subLine, p.subTone === 'fail' && s.fail)}>{p.sub}</span>
+        <span className={cx('sub', s.subLine, p.subTone === 'fail' && s.fail)}>
+          {p.sub}
+          {p.subAction ? (
+            <>
+              {' · '}
+              <button
+                type="button"
+                className={s.subAction}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  p.subAction?.onClick();
+                }}
+              >
+                {p.subAction.label}
+              </button>
+            </>
+          ) : null}
+        </span>
         {p.progress !== undefined && p.progress !== null ? (
           <span className={s.progress}>
             <ProgressBar value={p.progress} />
@@ -52,7 +73,21 @@ export function PieceRow(p: PieceRowProps) {
   );
   return (
     <div className={cx(s.row, p.entering && s.enter)}>
-      {p.to ? (
+      {p.to && p.subAction ? (
+        // Внутри ссылки кнопке быть нельзя: строка — «ссылка» с клавиатурой, «Указать» — настоящая кнопка.
+        <div
+          role="link"
+          tabIndex={0}
+          className={s.main}
+          aria-label={p.label}
+          onClick={() => navigate(p.to!)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') navigate(p.to!);
+          }}
+        >
+          {body}
+        </div>
+      ) : p.to ? (
         <Link to={p.to} className={s.main} aria-label={p.label}>
           {body}
         </Link>

@@ -1,5 +1,6 @@
-import { createBrowserRouter, Navigate } from 'react-router';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 
+import { PieceSheetRoute } from '@/features/library/piece-sheet';
 import { LibraryScreen } from '@/routes/library';
 
 import { PlaceholderScreen } from './placeholder-screen';
@@ -9,11 +10,12 @@ import { TabsLayout } from './tabs-layout';
  * Маршруты — те же, что у expo-router в apps/mobile (адреса в вебе совпадают). Экраны, которые ещё
  * не перенесены, — заглушки с этапом из docs/WEB_PLAN.md.
  */
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   {
     element: <TabsLayout />,
     children: [
-      { index: true, element: <LibraryScreen /> },
+      // Шторка произведения — вложенный маршрут поверх списка: /piece/<id> или /piece/job:<id>.
+      { path: '/', element: <LibraryScreen />, children: [{ path: 'piece/:id', element: <PieceSheetRoute /> }] },
       {
         path: 'today',
         element: (
@@ -37,16 +39,6 @@ export const router = createBrowserRouter([
         title="Инструмент"
         text="Подключение пианино через Web MIDI и проверка клавиш."
         phase="Веб-клиент, этап 5"
-      />
-    ),
-  },
-  {
-    path: 'piece/:id',
-    element: (
-      <PlaceholderScreen
-        title="Произведение"
-        text="Шторка произведения: обложка, ошибки распознавания, «Ноты» и «Учить»."
-        phase="Веб-клиент, этап 3"
       />
     ),
   },
@@ -79,4 +71,6 @@ export const router = createBrowserRouter([
     ? [{ path: 'dev/ui', lazy: async () => ({ Component: (await import('@/routes/dev-ui')).DevUiScreen }) }]
     : []),
   { path: '*', element: <Navigate to="/" replace /> },
-]);
+];
+
+export const router = createBrowserRouter(routes);

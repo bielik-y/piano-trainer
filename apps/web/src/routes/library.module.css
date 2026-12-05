@@ -1,70 +1,53 @@
-/* Временная разметка каркаса: вид по макету — этапы 2–3 (docs/WEB_PLAN.md). */
-.screen {
-  padding: calc(env(safe-area-inset-top) + 24px) 16px 120px;
+/* Библиотека (холст, артборд «Библиотека»). */
+.chips {
+  margin: 16px 0 22px;
 }
-
-.eyebrow {
-  margin: 0 0 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: #6b665f;
-}
-
-.title {
-  margin: 0 0 20px;
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
-.muted {
-  color: #6b665f;
-  font-size: 13px;
-}
-
-.error {
-  color: #a61e30;
-}
-
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.noMatch {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ink2);
 }
-
-.row {
+.hero {
+  margin-bottom: 28px;
+  border-radius: 32px;
+  box-shadow: var(--up);
+}
+.emptyButton {
+  width: 240px;
+}
+.error {
+  padding: 24px 6px;
+}
+.errorTitle {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--red-ink);
+}
+.errorText {
+  margin: 8px 0 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.skChips {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 22px;
+}
+.skRow {
   display: flex;
   align-items: center;
-  min-height: 64px;
-  border-radius: 18px;
-  background: #f8f6f2;
+  gap: 14px;
+  height: 76px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--r-row);
+  background: var(--bg);
 }
-
-.open {
-  display: flex;
+.skMeta {
   flex: 1;
+  display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 14px;
-  min-width: 0;
-  color: inherit;
-  text-decoration: none;
-}
-
-.name {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.more {
-  padding: 0 16px;
-  color: #6b665f;
-  font-size: 20px;
-  text-decoration: none;
+  gap: 9px;
 }

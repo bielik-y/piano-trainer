@@ -28,6 +28,8 @@ type SheetProps = {
   /** Слой выше обычного: шторка поверх шторки. */
   nested?: boolean;
   bodyClassName?: string;
+  /** Поверх всей шторки, вместе с закреплёнными кнопками: меню «⋯» со своей вуалью. */
+  overlay?: ReactNode;
 };
 
 /** Пороги из apps/mobile: шторка произведения (piece/[id]) и обычная шторка (ui/sheet). */
@@ -52,6 +54,7 @@ export function Sheet({
   locked = false,
   nested = false,
   bodyClassName,
+  overlay,
 }: SheetProps) {
   const { mounted, shown } = usePresence(open, EXIT_MS);
   const [expandedState, setExpandedState] = useState(false);
@@ -143,6 +146,7 @@ export function Sheet({
           {children}
         </div>
         {footer ? <div className={s.footer}>{footer}</div> : null}
+        {overlay}
       </section>
     </div>,
     document.body,
