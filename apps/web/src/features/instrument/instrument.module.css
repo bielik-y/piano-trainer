@@ -68,7 +68,8 @@ a.dev {
 }
 .actions {
   display: flex;
-  gap: 8px;
+  gap: 10px;
+  margin-top: 14px;
 }
 .error {
   margin: 12px 2px 0;

@@ -12,7 +12,10 @@ import { RouterProvider } from 'react-router/dom';
 
 import { createQueryClient, persistOptions } from './app/query-client';
 import { router } from './app/router';
+import { installSafeAreaFallback } from './services/safe-area';
 import { ToastProvider } from './ui/toast';
+
+installSafeAreaFallback();
 
 const queryClient = createQueryClient();
 

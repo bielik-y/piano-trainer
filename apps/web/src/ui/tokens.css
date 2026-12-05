@@ -83,10 +83,14 @@
 
   /* Каркас: поля экрана и безопасные зоны (в браузере без выреза — 0) */
   --pad: 16px;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
+  /*
+   * Безопасные зоны: что сообщает браузер, а в полноэкранном MIDIWeb (там env() — нули) — подстановка
+   * по модели iPhone (services/safe-area.ts ставит --safe-*-fix).
+   */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-top-fix, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-bottom-fix, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--safe-left-fix, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--safe-right-fix, 0px));
   /* Таб-бар: 64 высотой, на 8 выше полоски «домой»; содержимое оставляет под ним место */
   --dock-h: 64px;
   --dock-bottom: calc(var(--safe-bottom) + 8px);

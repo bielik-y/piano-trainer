@@ -79,9 +79,9 @@ export function Sheet({
       return sign > 0 && atTop;
     },
     onMove: (dy) => {
-      // Частичная тянется вверх не выше полного положения; остальные — только вниз.
-      const min = expandable && !expanded ? -(window.innerHeight * 0.36 - 8) : 0;
-      setDrag(Math.max(min, dy));
+      // Частичная тянется вверх (верхний край — не выше полного положения, это ограничивает CSS ниже);
+      // остальные — только вниз.
+      setDrag(expandable && !expanded ? dy : Math.max(0, dy));
     },
     onEnd: (dy, vy) => {
       setDrag(null);
@@ -109,8 +109,12 @@ export function Sheet({
 
   if (!mounted) return null;
 
-  const top = !expandable ? undefined : !shown ? '100dvh' : expanded ? 'calc(var(--safe-top) + 8px)' : '36dvh';
-  const transform = !expandable && !shown ? 'translateY(100%)' : `translateY(${drag ?? 0}px)`;
+  // Раскрывающаяся шторка двигается верхним краем (top), низ всегда прижат к краю экрана — как шторка iOS:
+  // при протяжке и рывке вверх под ней не видно экрана. Обычная шторка едет целиком (transform).
+  const fullTop = 'calc(var(--safe-top) + 8px)';
+  const baseTop = expanded ? fullTop : '36dvh';
+  const top = !expandable ? undefined : !shown ? '100dvh' : drag === null ? baseTop : `max(${fullTop}, calc(${baseTop} + ${drag}px))`;
+  const transform = expandable ? undefined : !shown ? 'translateY(100%)' : `translateY(${drag ?? 0}px)`;
 
   return createPortal(
     <div className={cx(s.layer, nested && s.nested, shown && s.shown)}>

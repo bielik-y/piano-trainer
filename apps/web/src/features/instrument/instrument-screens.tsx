@@ -108,23 +108,29 @@ export function InstrumentScreen() {
               {device ? <span className={`sub ${s.devSub}`}>{deviceSub(device)}</span> : null}
             </span>
           </div>
+          {/* Одна кнопка — справа от статуса; две («Связь потеряна») — отдельным рядом под текстом, иначе не влезают. */}
           <div className={s.statusRow}>
             <StatusTag state={state} transport={device?.transport} />
-            <div className={s.actions}>
-              {state === 'lost' && device ? (
-                <Button size="sm" onClick={() => void instrument.connect(device)}>
-                  Повторить
-                </Button>
-              ) : null}
-              {state !== 'disconnected' ? (
-                <Button size="sm" tone="sec" onClick={() => void instrument.disconnect()}>
-                  Отключить
-                </Button>
-              ) : null}
-            </div>
+            {state === 'connected' || state === 'connecting' ? (
+              <Button size="sm" tone="sec" onClick={() => void instrument.disconnect()}>
+                Отключить
+              </Button>
+            ) : null}
           </div>
           {error ? <p className={s.error}>{error}</p> : null}
-          {state === 'lost' ? <p className={s.error}>Кабель отключён или пианино выключено. Подключите его и нажмите «Повторить».</p> : null}
+          {state === 'lost' && device ? (
+            <>
+              <p className={s.error}>Кабель отключён или пианино выключено. Подключите его и нажмите «Повторить».</p>
+              <div className={s.actions}>
+                <Button size="md" onClick={() => void instrument.connect(device)}>
+                  Повторить
+                </Button>
+                <Button size="md" tone="sec" onClick={() => void instrument.disconnect()}>
+                  Отключить
+                </Button>
+              </div>
+            </>
+          ) : null}
         </Panel>
 
         {state === 'disconnected' ? <DeviceList /> : null}

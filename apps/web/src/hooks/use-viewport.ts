@@ -3,12 +3,15 @@ import { useEffect, useState } from 'react';
 export type Insets = { top: number; right: number; bottom: number; left: number };
 export type Viewport = { width: number; height: number; insets: Insets };
 
-/** Безопасные зоны в px: env(safe-area-inset-*) нельзя прочитать из JS напрямую — меряем пустой блок. */
+/**
+ * Безопасные зоны в px — те же, что в CSS (--safe-*: env() или подстановка для полного экрана MIDIWeb).
+ * Из JS их не прочитать напрямую — меряем пустой блок.
+ */
 function measureInsets(): Insets {
   const probe = document.createElement('div');
   probe.style.cssText =
     'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;' +
-    'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    'padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)';
   document.body.appendChild(probe);
   const cs = getComputedStyle(probe);
   const insets = {
@@ -36,6 +39,8 @@ export function useViewport(): Viewport {
     const update = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => setViewport(read()));
+      // Подстановка безопасных зон (services/safe-area.ts) обновляется с задержкой после поворота.
+      setTimeout(() => setViewport(read()), 350);
     };
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
