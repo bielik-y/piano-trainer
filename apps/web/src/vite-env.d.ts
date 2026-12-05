@@ -8,3 +8,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Хеш бандла нот (vite.config.ts): адрес iframe меняется вместе с бандлом. */
+declare const __NOTATION_VERSION__: string;

@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 
 import { PieceSheetRoute } from '@/features/library/piece-sheet';
+import { NotesScreen } from '@/features/notes/notes-screen';
 import { LibraryScreen } from '@/routes/library';
 
 import { PlaceholderScreen } from './placeholder-screen';
@@ -44,7 +45,7 @@ export const routes: RouteObject[] = [
   },
   {
     path: 'piece/:id/notes',
-    element: <PlaceholderScreen title="Ноты" text="Чтение нот по тактам." phase="Веб-клиент, этап 4" />,
+    element: <NotesScreen />,
   },
   {
     path: 'piece/:id/practice',

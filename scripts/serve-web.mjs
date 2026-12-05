@@ -82,7 +82,8 @@ createServer((req, res) => {
   const gzip = gz && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
   const headers = {
     'Content-Type': type ?? 'application/octet-stream',
-    'Cache-Control': HASHED.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache',
+    // Бандл нот с ?v=<хеш> (адрес меняется вместе с файлом) — тоже навсегда.
+    'Cache-Control': HASHED.test(file) || url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache',
     Vary: 'Accept-Encoding',
   };
   if (gzip) headers['Content-Encoding'] = 'gzip';

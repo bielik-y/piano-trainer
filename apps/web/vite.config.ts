@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import babel from '@rolldown/plugin-babel';
@@ -7,6 +9,15 @@ import { defineConfig } from 'vitest/config';
 
 const API_PORT = Number(process.env.API_PORT ?? 3000);
 const WEB_PORT = Number(process.env.WEB_PORT ?? 8080);
+
+/**
+ * Версия бандла нот (public/notation/index.html, 8 МБ) — хеш содержимого. Идёт в адрес iframe (?v=…):
+ * готовая сборка отдаёт такой адрес с вечным кэшем, а новая версия бандла — это новый адрес.
+ */
+const notationFile = fileURLToPath(new URL('./public/notation/index.html', import.meta.url));
+const NOTATION_VERSION = existsSync(notationFile)
+  ? createHash('sha256').update(readFileSync(notationFile)).digest('hex').slice(0, 12)
+  : 'dev';
 
 /**
  * /v1/… → API: страница и API на одном адресе, телефону в MIDIWeb не нужен второй порт и CORS.
@@ -26,6 +37,7 @@ const apiProxy: Record<string, ProxyOptions> = {
 };
 
 export default defineConfig({
+  define: { __NOTATION_VERSION__: JSON.stringify(NOTATION_VERSION) },
   plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
