@@ -26,6 +26,8 @@ import {
   useToast,
 } from '@/ui';
 
+import { useTitle } from '@/hooks/use-title';
+
 import { CoverPicker } from './cover-picker';
 import { requestErrorText } from './errors';
 import { measureIssueText } from './measure-issues';
@@ -152,6 +154,7 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
   const errors = piece.suspiciousMeasures.map((m) => measureIssueText(piece, m));
   const ec = errors.length;
   const tempo = piece.tempoBpm ? `♩ ${piece.tempoBpm}` : (piece.tempoText ?? 'Не указан');
+  useTitle(piece.title);
 
   return (
     <>

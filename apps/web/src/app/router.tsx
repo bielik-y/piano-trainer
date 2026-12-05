@@ -5,6 +5,7 @@ import { PieceSheetRoute } from '@/features/library/piece-sheet';
 import { NotesScreen } from '@/features/notes/notes-screen';
 import { LibraryScreen } from '@/routes/library';
 
+import { ErrorScreen } from './error-screen';
 import { PlaceholderScreen } from './placeholder-screen';
 import { TabsLayout } from './tabs-layout';
 
@@ -14,53 +15,61 @@ import { TabsLayout } from './tabs-layout';
  */
 export const routes: RouteObject[] = [
   {
-    element: <TabsLayout />,
+    // Корень без своего экрана: ловит ошибки отрисовки любого маршрута.
+    errorElement: <ErrorScreen />,
     children: [
-      // Шторка произведения — вложенный маршрут поверх списка: /piece/<id> или /piece/job:<id>.
-      { path: '/', element: <LibraryScreen />, children: [{ path: 'piece/:id', element: <PieceSheetRoute /> }] },
       {
-        path: 'today',
+        element: <TabsLayout />,
+        children: [
+          // Шторка произведения — вложенный маршрут поверх списка: /piece/<id> или /piece/job:<id>.
+          { path: '/', element: <LibraryScreen />, children: [{ path: 'piece/:id', element: <PieceSheetRoute /> }] },
+          {
+            path: 'today',
+            element: (
+              <PlaceholderScreen
+                title="Сегодня"
+                text="Мини-урок дня, стрик и кнопка «Начать»."
+                phase="Фаза 6: стрики и мини-уроки"
+              />
+            ),
+          },
+          { path: 'profile', element: <ProfileScreen /> },
+        ],
+      },
+      { path: 'instrument', element: <InstrumentScreen /> },
+      {
+        path: 'piece/:id/notes',
+        element: <NotesScreen />,
+      },
+      {
+        path: 'piece/:id/practice',
         element: (
           <PlaceholderScreen
-            title="Сегодня"
-            text="Мини-урок дня, стрик и кнопка «Начать»."
-            phase="Фаза 6: стрики и мини-уроки"
+            title="Практика"
+            text="Режим ожидания и режим в темпе, подсветка нот, метроном, прослушивание."
+            phase="Фаза 4: режим игры через MIDI"
+            back="/"
           />
         ),
       },
-      { path: 'profile', element: <ProfileScreen /> },
+      {
+        path: 'lesson',
+        element: (
+          <PlaceholderScreen
+            title="Урок дня"
+            text="Шаги мини-урока: повторение, сложные места, новый фрагмент."
+            phase="Фаза 6"
+            back="/today"
+          />
+        ),
+      },
+      // Витрина дизайн-системы — только в разработке, в сборку не попадает.
+      ...(import.meta.env.DEV
+        ? [{ path: 'dev/ui', lazy: async () => ({ Component: (await import('@/routes/dev-ui')).DevUiScreen }) }]
+        : []),
+      { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
-  { path: 'instrument', element: <InstrumentScreen /> },
-  {
-    path: 'piece/:id/notes',
-    element: <NotesScreen />,
-  },
-  {
-    path: 'piece/:id/practice',
-    element: (
-      <PlaceholderScreen
-        title="Практика"
-        text="Режим ожидания и режим в темпе, подсветка нот, метроном, прослушивание."
-        phase="Фаза 4: режим игры через MIDI"
-      />
-    ),
-  },
-  {
-    path: 'lesson',
-    element: (
-      <PlaceholderScreen
-        title="Урок дня"
-        text="Шаги мини-урока: повторение, сложные места, новый фрагмент."
-        phase="Фаза 6"
-      />
-    ),
-  },
-  // Витрина дизайн-системы — только в разработке, в сборку не попадает.
-  ...(import.meta.env.DEV
-    ? [{ path: 'dev/ui', lazy: async () => ({ Component: (await import('@/routes/dev-ui')).DevUiScreen }) }]
-    : []),
-  { path: '*', element: <Navigate to="/" replace /> },
 ];
 
 export const router = createBrowserRouter(routes);

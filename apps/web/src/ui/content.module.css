@@ -2,6 +2,8 @@
 
 /* --- Каркас экрана с таб-баром: поля 16, сверху безопасная зона + 12, снизу место под таб-бар --- */
 .screen {
+  max-width: var(--col-max);
+  margin: 0 auto;
   min-height: 100dvh;
   padding: calc(var(--safe-top) + 12px) calc(var(--pad) + var(--safe-right)) var(--dock-space)
     calc(var(--pad) + var(--safe-left));

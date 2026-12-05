@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
 import { useGoBack } from '@/app/navigation';
+import { useTitle } from '@/hooks/use-title';
 import { instrument, useInstrument, type ConnectionState } from '@/services/midi/instrument';
 import type { MidiDevice } from '@/services/midi/types';
 import {
@@ -35,6 +36,7 @@ function iconTone(state: ConnectionState): 'off' | 'lost' | undefined {
  * подключения и место под статистику — «Скоро», без цифр.
  */
 export function ProfileScreen() {
+  useTitle('Профиль');
   const device = useInstrument((st) => st.device);
   const state = useInstrument((st) => st.state);
   return (
@@ -79,6 +81,7 @@ export function ProfileScreen() {
  * устройств, «Повторить» и «Отключить», проверка клавиш. Подключение — Web MIDI по кабелю USB.
  */
 export function InstrumentScreen() {
+  useTitle('Инструмент');
   const goBack = useGoBack('/profile');
   const device = useInstrument((st) => st.device);
   const state = useInstrument((st) => st.state);

@@ -1,12 +1,36 @@
-import styles from './placeholder-screen.module.css';
+import { useTitle } from '@/hooks/use-title';
+import { BackIcon, RoundButton, Screen, ScreenHeader } from '@/ui';
 
-/** Экран-заглушка: заголовок, пояснение и фаза из ROADMAP. Как placeholder-screen в apps/mobile. */
-export function PlaceholderScreen({ title, text, phase }: { title: string; text: string; phase: string }) {
+import { useGoBack } from './navigation';
+import s from './placeholder-screen.module.css';
+
+type Props = {
+  title: string;
+  text: string;
+  /** Фаза из docs/ROADMAP.md, когда здесь появится экран. */
+  phase: string;
+  /** Экран вне вкладок («Практика», «Урок дня»): с кнопкой «Назад», как стековый экран в apps/mobile. */
+  back?: string;
+};
+
+/** Экран-заглушка (как placeholder-screen в apps/mobile): что здесь будет и в какой фазе. */
+export function PlaceholderScreen({ title, text, phase, back }: Props) {
+  useTitle(title);
+  const goBack = useGoBack(back ?? '/');
   return (
-    <main className={styles.screen}>
-      <h1 className={styles.title}>{title}</h1>
-      <p className={styles.text}>{text}</p>
-      <p className={styles.phase}>{phase}</p>
-    </main>
+    <Screen label={title}>
+      {back ? (
+        <div className={s.topbar}>
+          <RoundButton label="Назад" onClick={goBack}>
+            <BackIcon size={20} />
+          </RoundButton>
+        </div>
+      ) : null}
+      <ScreenHeader eyebrow="Скоро" title={title} />
+      <div className={s.card}>
+        <p className={s.text}>{text}</p>
+        <span className={s.phase}>{phase}</span>
+      </div>
+    </Screen>
   );
 }

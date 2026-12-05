@@ -17,6 +17,7 @@ import { useGoBack } from '@/app/navigation';
 import { requestErrorText } from '@/features/library/errors';
 import { usePieces } from '@/features/library/queries';
 import { useReducedMotion } from '@/hooks/use-media';
+import { useTitle } from '@/hooks/use-title';
 import { useViewport } from '@/hooks/use-viewport';
 import { useKeepAwake } from '@/services/keep-awake';
 import { NotationFrame, type NotationHandle, type ViewToHostMessage } from '@/services/notation/notation-frame';
@@ -75,6 +76,7 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   const goBack = useGoBack(`/piece/${pieceId}`);
   const pieces = usePieces();
   const piece = pieces.data?.find((p) => p.id === pieceId);
+  useTitle(piece ? `${piece.title} — ноты` : 'Ноты');
   const score = useScoreXml(pieceId);
   const { settings, update } = useNotesSettings();
   const reduceMotion = useReducedMotion();

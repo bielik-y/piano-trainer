@@ -5,6 +5,7 @@ import { useOpenAddSheet } from '@/features/library/add-sheet';
 import { requestErrorText } from '@/features/library/errors';
 import { useLibrary, type LibraryCard } from '@/features/library/queries';
 import { piecesCountText } from '@/features/library/text';
+import { useTitle } from '@/hooks/use-title';
 import { apiBaseUrl } from '@/services/api/config';
 import { Button, Chip, ChipGroup, Cover, EmptyState, Panel, PieceList, PieceRow, Screen, ScreenHeader, SearchField, Skeleton, Tag } from '@/ui';
 
@@ -25,6 +26,7 @@ type Filter = (typeof FILTERS)[number]['value'];
  * вложенный маршрут /piece/:id поверх списка (Outlet).
  */
 export function LibraryScreen() {
+  useTitle('Библиотека');
   const library = useLibrary();
   const openAdd = useOpenAddSheet();
   const navigate = useNavigate();

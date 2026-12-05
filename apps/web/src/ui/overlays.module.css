@@ -76,8 +76,8 @@
 /* --- Тост: тёмная плашка над таб-баром --- */
 .toastWrap {
   position: fixed;
-  left: calc(var(--pad) + var(--safe-left));
-  right: calc(var(--pad) + var(--safe-right));
+  left: calc(max(0px, calc((100% - var(--col-max)) / 2)) + var(--pad) + var(--safe-left));
+  right: calc(max(0px, calc((100% - var(--col-max)) / 2)) + var(--pad) + var(--safe-right));
   bottom: calc(var(--safe-bottom) + 84px);
   z-index: var(--z-toast);
   display: flex;

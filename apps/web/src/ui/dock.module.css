@@ -1,8 +1,8 @@
 /* Таб-бар и «+»: 64 высотой, на 8 выше полоски «домой». */
 .dock {
   position: fixed;
-  left: calc(var(--pad) + var(--safe-left));
-  right: calc(var(--pad) + 64px + 16px + var(--safe-right));
+  left: calc(max(0px, calc((100% - var(--col-max)) / 2)) + var(--pad) + var(--safe-left));
+  right: calc(max(0px, calc((100% - var(--col-max)) / 2)) + var(--pad) + 64px + 16px + var(--safe-right));
   bottom: var(--dock-bottom);
   z-index: var(--z-dock);
   display: flex;
@@ -45,7 +45,7 @@
 }
 .fab {
   position: fixed;
-  right: calc(var(--pad) + var(--safe-right));
+  right: calc(max(0px, calc((100% - var(--col-max)) / 2)) + var(--pad) + var(--safe-right));
   bottom: var(--dock-bottom);
   z-index: var(--z-dock);
   box-shadow: var(--shadow-blue-round);

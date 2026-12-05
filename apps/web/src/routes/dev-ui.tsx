@@ -63,6 +63,8 @@ import {
   CloseIcon,
 } from '@/ui';
 
+import { useTitle } from '@/hooks/use-title';
+
 import s from './dev-ui.module.css';
 
 /**
@@ -70,6 +72,7 @@ import s from './dev-ui.module.css';
  * при ширине 390. Только в разработке (/dev/ui). Данные — из демо холста.
  */
 export function DevUiScreen() {
+  useTitle('Дизайн-система');
   return (
     <Screen label="Дизайн-система">
       <div className={s.page}>
