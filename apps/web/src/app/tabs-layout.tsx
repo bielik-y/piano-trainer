@@ -1,11 +1,13 @@
 import { Outlet } from 'react-router';
 
 import { AddSheetProvider, useOpenAddSheet } from '@/features/library/add-sheet';
+import { useInstrument } from '@/services/midi/instrument';
 import { Dock } from '@/ui/dock';
+import { STATUS_DOT } from '@/ui/status';
 
 /**
  * Вкладки «Сегодня», «Библиотека», «Профиль» с таб-баром и кнопкой «+» (шторка «Новое произведение»).
- * Точка статуса инструмента на вкладке «Профиль» — этап 5 (docs/WEB_PLAN.md).
+ * Точка на вкладке «Профиль» повторяет статус подключения пианино.
  */
 export function TabsLayout() {
   return (
@@ -18,5 +20,6 @@ export function TabsLayout() {
 
 function DockWithAdd() {
   const openAdd = useOpenAddSheet();
-  return <Dock onAdd={openAdd} />;
+  const state = useInstrument((s) => s.state);
+  return <Dock onAdd={openAdd} profileDot={STATUS_DOT[state]} />;
 }

@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 
+import { InstrumentScreen, ProfileScreen } from '@/features/instrument/instrument-screens';
 import { PieceSheetRoute } from '@/features/library/piece-sheet';
 import { NotesScreen } from '@/features/notes/notes-screen';
 import { LibraryScreen } from '@/routes/library';
@@ -27,22 +28,10 @@ export const routes: RouteObject[] = [
           />
         ),
       },
-      {
-        path: 'profile',
-        element: <PlaceholderScreen title="Профиль" text="Инструмент и статистика." phase="Веб-клиент, этап 5" />,
-      },
+      { path: 'profile', element: <ProfileScreen /> },
     ],
   },
-  {
-    path: 'instrument',
-    element: (
-      <PlaceholderScreen
-        title="Инструмент"
-        text="Подключение пианино через Web MIDI и проверка клавиш."
-        phase="Веб-клиент, этап 5"
-      />
-    ),
-  },
+  { path: 'instrument', element: <InstrumentScreen /> },
   {
     path: 'piece/:id/notes',
     element: <NotesScreen />,

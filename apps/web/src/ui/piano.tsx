@@ -101,7 +101,13 @@ export function PianoKeyboard({
     interactive
       ? {
           onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
-            e.currentTarget.releasePointerCapture?.(e.pointerId);
+            // Пальцем браузер сам захватывает указатель за клавишей: снимаем, чтобы клавиши под пальцем
+            // отпускались и нажимались по отдельности. Если захвата нет — вызов бросает, это не ошибка.
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+              // захвата не было
+            }
             onKeyDown(midi);
           },
           onPointerUp: () => onKeyUp?.(midi),

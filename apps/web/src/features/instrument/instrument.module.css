@@ -1,0 +1,162 @@
+/* Профиль и «Инструмент» (холст: «Профиль», «Инструмент — проверка клавиш»; объём — apps/mobile). */
+.small {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+}
+.keyboard {
+  margin-top: 12px;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.sectionHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 4px 12px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Карточка устройства */
+.dev {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+a.dev {
+  cursor: pointer;
+}
+.devText {
+  flex: 1;
+  min-width: 0;
+}
+.devName {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.devSub {
+  display: block;
+  margin-top: 5px;
+}
+.chev {
+  flex: none;
+  color: var(--ink3);
+}
+.statusRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.error {
+  margin: 12px 2px 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--red-ink);
+}
+.text {
+  margin: 0 2px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+
+/* Список устройств */
+.devices {
+  display: flex;
+  flex-direction: column;
+}
+.deviceRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.deviceRow:first-child {
+  border-top: 0;
+}
+.mini {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-mini);
+  background: var(--bg);
+  box-shadow: var(--in);
+  color: var(--blue);
+}
+.deviceMeta {
+  flex: 1;
+  min-width: 0;
+}
+.deviceMeta small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--ink3);
+}
+.devicesFoot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* Статистика · Скоро */
+.soon {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  background: var(--blue-tint);
+  color: var(--blue);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.note {
+  margin: 12px 4px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink3);
+}

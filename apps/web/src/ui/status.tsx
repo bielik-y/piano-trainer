@@ -19,11 +19,12 @@ export const STATUS_DOT: Record<ConnectionState, string | undefined> = {
   lost: 'var(--red)',
 };
 
-export function StatusTag({ state }: { state: ConnectionState }) {
+/** transport — как подключено: «Подключено · USB» или «Подключено · экран» (экранная клавиатура). */
+export function StatusTag({ state, transport = 'usb' }: { state: ConnectionState; transport?: 'usb' | 'virtual' }) {
   return (
     <span className={cx(s.status, s[state])} role="status">
       <i aria-hidden="true" />
-      {LABELS[state]}
+      {state === 'connected' && transport === 'virtual' ? 'Подключено · экран' : LABELS[state]}
     </span>
   );
 }
