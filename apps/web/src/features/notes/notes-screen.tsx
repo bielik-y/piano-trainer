@@ -330,7 +330,8 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
 
   const notes = (
     <div className={s.area} style={{ left, top: areaTop, width: areaWidth, height: areaHeight }} aria-label={tappable ? 'Ноты. Нажмите справа — дальше, слева — назад' : 'Ноты'}>
-      <div className={s.frameBox} style={{ top: webTop, height: webHeight, width: widthPx }}>
+      {/* Пока ноты не нарисованы, окно нот прозрачно: при первой загрузке бандла (8 МБ) iOS рисует пустой iframe белым. */}
+      <div className={s.frameBox} style={{ top: webTop, height: webHeight, width: widthPx, opacity: loading ? 0 : 1 }}>
         <NotationFrame ref={notation} scroll={mode === 'column' || mode === 'ribbon' || overflow} onMessage={onMessage} onFailure={setFailure} />
       </div>
       {tappable ? (
