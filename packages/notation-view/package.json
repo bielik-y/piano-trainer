@@ -15,6 +15,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@fontsource/onest": "^5.3.1",
     "@piano/score-core": "workspace:*",
     "verovio": "^6.3.0"
   },

@@ -21,6 +21,7 @@ import {
 } from './paging';
 import { autoScrollStep, scrollLeftForMeasure, visibleBars, type Bar } from './ribbon';
 import { atScale, fitScale, widestPages, type ScoreMetrics } from './fit';
+import { installFonts } from './fonts';
 import type { HostToViewMessage, RenderedTimings, ViewToHostMessage } from './protocol';
 import {
   DEFAULT_SCALE,
@@ -1192,6 +1193,8 @@ function handle(message: HostToViewMessage) {
       throw new Error(`Not implemented: ${message.type}`);
   }
 }
+
+installFonts();
 
 // Очередь начинается с загрузки WASM: сообщения, пришедшие раньше, ждут её конца и идут строго по порядку.
 let queue: Promise<void> = createVerovioModule()
