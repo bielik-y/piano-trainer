@@ -63,8 +63,8 @@ export const routes: RouteObject[] = [
           />
         ),
       },
-      // Витрина дизайн-системы — только в разработке, в сборку не попадает.
-      ...(import.meta.env.DEV
+      // Витрина дизайн-системы и замеры — только в разработке; в сборку — лишь с VITE_DEV_PAGES=1.
+      ...(import.meta.env.DEV || import.meta.env.VITE_DEV_PAGES === '1'
         ? [
             { path: 'dev/ui', lazy: async () => ({ Component: (await import('@/routes/dev-ui')).DevUiScreen }) },
             { path: 'dev/covers', lazy: async () => ({ Component: (await import('@/routes/dev-covers')).DevCoversScreen }) },
