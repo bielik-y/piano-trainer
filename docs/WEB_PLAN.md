@@ -257,6 +257,7 @@ apps/web/
 
 Сделано: чек-лист [WEB_CHECKLIST.md](./WEB_CHECKLIST.md) (всё, что накопилось за этапы 1–5); ARCHITECTURE переписана под веб-клиент (схема, стек, структура, поток MIDI, время, мост с нотами, навигация, качество, риски); RUNNING — замеры на готовой сборке и витрины; README `apps/mobile` — «заморожено». `pnpm dev:web`, `build:web` и `serve:web` уже работают с `apps/web` (этап 1). **Осталось:** пройти чек-лист на iPhone, исправить найденное, отправить ветку `feat/web-app` и открыть pull request.
 
+- Ноты открываются медленно и тормозят тапы: Verovio занимает главный поток. План переноса в Web Worker — [NOTATION_WORKER_PLAN.md](./NOTATION_WORKER_PLAN.md) (шаг 0: `/dev/engine` — проверка воркера на iPhone).
 - Чек-лист ROADMAP 4.0: жесты шторок и ленты, Wake Lock, поворот, безопасные зоны в MIDIWeb, «Уменьшение движения».
 - Сборка `pnpm build:web` + `serve:web` в локальной сети.
 - Документы: ROADMAP (статусы 4.0 и 4.1), ARCHITECTURE (схема, стек, §6.1 — поток Web MIDI), RUNNING (запуск веба), DESIGN (решения, принятые при переносе), README `apps/mobile` («заморожен»).

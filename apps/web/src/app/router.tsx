@@ -68,6 +68,7 @@ export const routes: RouteObject[] = [
         ? [
             { path: 'dev/ui', lazy: async () => ({ Component: (await import('@/routes/dev-ui')).DevUiScreen }) },
             { path: 'dev/covers', lazy: async () => ({ Component: (await import('@/routes/dev-covers')).DevCoversScreen }) },
+            { path: 'dev/engine', lazy: async () => ({ Component: (await import('@/routes/dev-engine')).DevEngineScreen }) },
           ]
         : []),
       { path: '*', element: <Navigate to="/" replace /> },
