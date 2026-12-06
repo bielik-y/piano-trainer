@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 
 import { usePieces } from '@/features/library/queries';
 import { useTitle } from '@/hooks/use-title';
+import { useViewport } from '@/hooks/use-viewport';
 import { fetchScoreXml } from '@/services/api/library';
 import { NotationFrame, type ViewToHostMessage } from '@/services/notation/notation-frame';
 import { Button, Panel, Screen, ScreenHeader } from '@/ui';
@@ -43,6 +44,7 @@ const ms = (v: number) => `${Math.round(v)} мс`;
 
 export function DevEngineScreen() {
   useTitle('Ноты: воркер');
+  const viewport = useViewport();
   const pieces = usePieces();
   const ready = (pieces.data ?? []).filter((p) => !p.deletedAt);
   const [pieceId, setPieceId] = useState<string>('');
@@ -166,6 +168,9 @@ export function DevEngineScreen() {
           Worker: {typeof Worker === 'function' ? 'есть' : 'нет'} · WebAssembly: {typeof WebAssembly === 'object' ? 'есть' : 'нет'} · ядер:{' '}
           {navigator.hardwareConcurrency || '?'}{' '}
           · защищённая страница: {window.isSecureContext ? 'да' : 'нет'} ({location.protocol.replace(':', '')})
+          <br />
+          Окно {viewport.width}×{viewport.height}, экран {window.screen.width}×{window.screen.height} · безопасные зоны: сверху {Math.round(viewport.insets.top)}, справа{' '}
+          {Math.round(viewport.insets.right)}, снизу {Math.round(viewport.insets.bottom)}, слева {Math.round(viewport.insets.left)}
           <br />
           {navigator.userAgent}
         </p>

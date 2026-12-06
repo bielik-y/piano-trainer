@@ -25,6 +25,12 @@ const NOTCH_BY_SCREEN: Record<string, number> = {
 /** Полоска «домой»: вертикально и горизонтально. */
 const HOME_PORTRAIT = 34;
 const HOME_LANDSCAPE = 21;
+/**
+ * Горизонтально сверху выреза нет, но у верхнего края iOS ловит жест «шторки» (Пункт управления, уведомления):
+ * тап по кнопке у самого края уходит системе. Кнопки на экране нот стоят на 16 px от верха — сдвигаем их ниже
+ * этой полосы.
+ */
+const SYSTEM_EDGE_LANDSCAPE = 28;
 
 const ZERO: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -58,7 +64,7 @@ export function fallbackInsets(env: Insets, screen: { width: number; height: num
   const fills = landscape ? window.width >= long - 2 && window.height >= short - 2 : window.height >= long - 2 && window.width >= short - 2;
   if (!fills) return ZERO;
   return landscape
-    ? { top: 0, right: notch, bottom: HOME_LANDSCAPE, left: notch }
+    ? { top: SYSTEM_EDGE_LANDSCAPE, right: notch, bottom: HOME_LANDSCAPE, left: notch }
     : { top: notch, right: 0, bottom: HOME_PORTRAIT, left: 0 };
 }
 
