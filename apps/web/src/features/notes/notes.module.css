@@ -1,0 +1,284 @@
+/* Экран «Ноты» (холст: «Ноты — 1 / 2 / 3 такта», «лента», «настройки», «загрузка», «вертикально»). */
+.screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  touch-action: manipulation;
+}
+
+/* Область нот и iframe */
+.area {
+  position: absolute;
+}
+.frameBox {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.tapZone {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+/* Плашки: «ТАКТ 5 / 73», «4/4», «♩ 120» */
+.row {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 4;
+}
+.pl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  background: var(--card);
+  box-shadow: var(--up-s);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pl small {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink3);
+}
+.pl .total {
+  letter-spacing: 0.08em;
+}
+.hTitle {
+  max-width: 220px;
+  padding-left: 2px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Вертикально: шапка и низ */
+.vHead {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 4;
+}
+.vTitle {
+  flex: 1;
+  min-width: 0;
+}
+.vTitle b {
+  display: block;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vTitle span {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  font-size: 9px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.vFoot {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 3;
+}
+.vFoot > :first-child {
+  flex: 1;
+}
+
+/* Горизонтально: колонка кнопок справа */
+.column {
+  position: absolute;
+  width: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 4;
+}
+.homeSlot {
+  width: 44px;
+  height: 44px;
+  margin-top: 14px;
+}
+.pushDown {
+  margin-top: auto;
+}
+.nextSlot {
+  margin: 14px 0 auto;
+}
+.holdable {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Спрятано, пока открыты настройки (шестерёнка, колонка, кнопки внизу) */
+.fades {
+  transition: opacity 0.18s ease;
+}
+.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 0.12s;
+}
+
+/* Перемотка */
+.scrubWrap {
+  position: absolute;
+  z-index: 4;
+}
+.scrub {
+  position: relative;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.scrub:focus-visible .scrubBar {
+  box-shadow: 0 0 0 3px rgba(30, 79, 216, 0.35);
+}
+.scrubBar {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+.scrubBar i {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 3px;
+  background: var(--blue);
+  transition: width 0.42s var(--ease-out);
+}
+.scrubDragging .scrubBar i {
+  transition: none;
+}
+.scrubLabel {
+  position: absolute;
+  bottom: 30px;
+  width: 76px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  background: var(--card);
+  box-shadow: var(--up-s);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Заготовка стана, пока ноты загружаются */
+.skeleton {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: skPulse 0.7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.skSystem {
+  display: flex;
+  flex-direction: column;
+}
+.skStaff {
+  display: flex;
+  flex-direction: column;
+}
+.skLine {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--sk-notes-a);
+}
+@keyframes skPulse {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Ошибка */
+.error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 8px;
+}
+.errorText {
+  margin: 0;
+  max-width: 420px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--red-ink);
+}
+
+/* Настройки */
+.settingsHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.settingsHead h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.settingsHead .caps-notes,
+.settingsHead :global(.caps-notes) {
+  font-size: 9px;
+}
+.settingsLabel {
+  margin: 0 0 8px;
+}
+.settingsFoot {
+  padding: 0 2px;
+  font-size: 9px;
+  line-height: 1.7;
+  letter-spacing: 0.18em;
+}
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

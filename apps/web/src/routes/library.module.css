@@ -1,0 +1,53 @@
+/* Библиотека (холст, артборд «Библиотека»). */
+.chips {
+  margin: 16px 0 22px;
+}
+.noMatch {
+  margin: 0;
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ink2);
+}
+.hero {
+  margin-bottom: 28px;
+  border-radius: 32px;
+  box-shadow: var(--up);
+}
+.emptyButton {
+  width: 240px;
+}
+.error {
+  padding: 24px 6px;
+}
+.errorTitle {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--red-ink);
+}
+.errorText {
+  margin: 8px 0 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.skChips {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 22px;
+}
+.skRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 76px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--r-row);
+  background: var(--bg);
+}
+.skMeta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}

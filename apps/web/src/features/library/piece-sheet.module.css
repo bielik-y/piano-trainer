@@ -1,0 +1,93 @@
+/* Шторка произведения (холст: «Шторка произведения», «Во весь экран», «С ошибками»). */
+.head {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.headText {
+  flex: 1;
+  min-width: 0;
+}
+.titleButton {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.tag {
+  margin-bottom: 8px;
+}
+.title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.author {
+  margin-top: 7px;
+  white-space: normal;
+}
+.stats {
+  margin: 18px 0 14px;
+}
+.about {
+  margin-top: 22px;
+}
+.aboutTitle {
+  padding: 0 2px 6px;
+}
+.pullHint {
+  padding-top: 16px;
+  text-align: center;
+  font-size: 9px;
+}
+.failBox {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: var(--r-row);
+  background: var(--red-wash);
+}
+.failShort {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--red-ink);
+}
+.failLong {
+  margin-top: 5px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink2);
+}
+.jobProgress {
+  margin-top: 20px;
+}
+.jobText {
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.jobNote {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink2);
+}
+.message {
+  padding: 24px 4px 8px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.menu {
+  top: 70px;
+  right: 18px;
+}
+.coverShadow {
+  border-radius: 18px;
+  box-shadow: var(--up-s);
+}

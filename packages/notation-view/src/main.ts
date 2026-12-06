@@ -21,6 +21,7 @@ import {
 } from './paging';
 import { autoScrollStep, scrollLeftForMeasure, visibleBars, type Bar } from './ribbon';
 import { atScale, fitScale, widestPages, type ScoreMetrics } from './fit';
+import { installFonts } from './fonts';
 import type { HostToViewMessage, RenderedTimings, ViewToHostMessage } from './protocol';
 import {
   DEFAULT_SCALE,
@@ -42,8 +43,11 @@ declare global {
   }
 }
 
+/** Ответ хосту: в приложении — через WebView, в веб-версии — родительской странице iframe. */
 function post(message: ViewToHostMessage) {
-  window.ReactNativeWebView?.postMessage(JSON.stringify(message));
+  const data = JSON.stringify(message);
+  if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(data);
+  else if (window.parent !== window) window.parent.postMessage(data, '*');
 }
 
 /** Сколько нарисованных страниц держим в памяти: текущая, соседние и немного про запас. */
@@ -1190,6 +1194,8 @@ function handle(message: HostToViewMessage) {
   }
 }
 
+installFonts();
+
 // Очередь начинается с загрузки WASM: сообщения, пришедшие раньше, ждут её конца и идут строго по порядку.
 let queue: Promise<void> = createVerovioModule()
   .then((module) => {
@@ -1201,7 +1207,9 @@ let queue: Promise<void> = createVerovioModule()
   });
 
 const onMessage = (e: Event) => {
-  const data = (e as MessageEvent<string>).data;
+  const data = (e as MessageEvent<unknown>).data;
+  // Сообщения протокола — всегда JSON-строка; остальное (расширения браузера и т. п.) не наше.
+  if (typeof data !== 'string') return;
   pending++;
   queue = queue.then(() => {
     try {

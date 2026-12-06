@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Проверка MIDI</title>
+<style>
+  :root {
+    --bg: #F3F0EA; --surface: #F8F6F2; --ink: #141414; --ink2: #4F4B45; --ink3: #6B665F;
+    --blue: #1E4FD8; --green: #17663B; --red: #A61E30; --line: rgba(60,50,35,0.12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.4 -apple-system, system-ui, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px 32px;
+  }
+  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.5px; }
+  .muted { color: var(--ink3); font-size: 13px; }
+  .panel {
+    background: var(--surface); border-radius: 20px; padding: 14px 16px; margin-top: 14px;
+    box-shadow: 3px 4px 10px rgba(165,152,132,0.26), -3px -3px 8px rgba(255,255,255,0.9);
+  }
+  .caps { font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--ink3); font-weight: 600; }
+  button {
+    font: 600 14px -apple-system, system-ui, sans-serif; border: 0; border-radius: 22px;
+    height: 44px; padding: 0 18px; margin: 6px 6px 0 0; background: var(--surface); color: var(--ink);
+    box-shadow: 3px 4px 10px rgba(165,152,132,0.26), -3px -3px 8px rgba(255,255,255,0.9);
+  }
+  button.primary { background: var(--blue); color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
+  .big { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; }
+  .ok { color: var(--green); } .bad { color: var(--red); }
+  .pedal { display: inline-block; white-space: nowrap; font-size: 13px; padding: 4px 10px; border-radius: 14px; background: var(--line); font-weight: 600; }
+  .pedal.on { background: var(--blue); color: #fff; }
+  ul { margin: 6px 0 0; padding-left: 18px; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px -4px 0; }
+  table { width: 100%; border-collapse: collapse; font: 11px/1.3 ui-monospace, Menlo, monospace; }
+  th, td { text-align: right; padding: 4px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font: 600 10px -apple-system, system-ui, sans-serif; color: var(--ink3); }
+  th:nth-child(2), td:nth-child(2) { text-align: left; white-space: normal; }
+  /* На телефоне абсолютные метки не нужны: важны задержка и интервалы. */
+  .wide { display: none; }
+  @media (min-width: 600px) { .wide { display: table-cell; } }
+  .verdict { margin-top: 8px; font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>Проверка MIDI</h1>
+  <div class="muted">Piano Trainer · ноты, сила удара, педаль и метки времени</div>
+
+  <div class="panel">
+    <div class="caps">Браузер</div>
+    <ul id="env"></ul>
+    <button class="primary" id="connect">Подключить MIDI</button>
+  </div>
+
+  <div class="panel">
+    <div class="caps">Устройства</div>
+    <ul id="devices"><li class="muted">Нажмите «Подключить MIDI»</li></ul>
+  </div>
+
+  <div class="panel">
+    <div class="grid">
+      <div><div class="caps">Нота</div><div class="big" id="note">—</div></div>
+      <div><div class="caps">Сила</div><div class="big" id="velocity">—</div></div>
+      <div><div class="caps">Педаль</div><div style="margin-top:6px"><span class="pedal" id="pedal">—</span></div></div>
+    </div>
+    <div class="muted" id="counts" style="margin-top:8px">Сообщений: 0</div>
+  </div>
+
+  <div class="panel">
+    <div class="caps">Метки времени</div>
+    <div class="muted" style="margin-top:6px">
+      «Задержка» — сколько прошло от метки события (<code>event.timeStamp</code>) до прихода
+      в страницу. Если метка ставится в момент нажатия, задержка больше нуля и немного «гуляет».
+      Если метка — это просто время прихода, задержка всегда около нуля.
+    </div>
+    <div class="grid">
+      <div><div class="caps">Мин</div><div class="big" id="dmin">—</div></div>
+      <div><div class="caps">Средн</div><div class="big" id="davg">—</div></div>
+      <div><div class="caps">Макс</div><div class="big" id="dmax">—</div></div>
+    </div>
+    <div class="verdict" id="verdict"></div>
+  </div>
+
+  <div class="panel">
+    <div class="caps">Журнал</div>
+    <button id="send" class="primary">Отправить журнал на компьютер</button>
+    <button id="clear">Очистить</button>
+    <div class="muted" id="sendStatus"></div>
+    <div class="muted" style="margin-top:8px">Время в мс. Δ — интервал от предыдущей нажатой ноты: по метке и по приходу.</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Событие</th><th>Знач.</th><th class="wide">Метка</th><th class="wide">Приход</th><th>Задерж.</th><th>Δ метки</th><th>Δ прих.</th></tr></thead>
+        <tbody id="log"></tbody>
+      </table>
+    </div>
+  </div>
+
+<script>
+const NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const noteName = (m) => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+const $ = (id) => document.getElementById(id);
+const fmt = (n, d = 1) => (typeof n === 'number' && isFinite(n)) ? n.toFixed(d) : '—';
+
+const events = [];      // всё, что пришло: для журнала и отправки
+const delays = [];      // приход − метка, только для нот
+let lastNoteTs = null, lastNoteArrive = null;
+let access = null;
+
+// --- Окружение ---
+const env = [
+  ['Защищённый контекст (isSecureContext)', window.isSecureContext],
+  ['navigator.requestMIDIAccess', typeof navigator.requestMIDIAccess === 'function'],
+  ['Мост MIDIWeb (window.midiweb)', typeof window.midiweb !== 'undefined'],
+];
+$('env').innerHTML = env.map(([k, v]) =>
+  `<li>${k}: <b class="${v ? 'ok' : 'bad'}">${v ? 'да' : 'нет'}</b></li>`).join('') +
+  `<li class="muted">${navigator.userAgent}</li>`;
+
+/** Короткая диагностика на компьютер: что видит браузер и чем кончилось подключение. */
+function diag(step, extra = {}) {
+  const body = JSON.stringify({ step, env: Object.fromEntries(env), ...extra });
+  fetch('/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => {});
+}
+window.addEventListener('error', (e) => diag('js-error', { message: String(e.message), line: e.lineno }));
+diag('loaded');
+
+// --- Подключение ---
+$('connect').onclick = async () => {
+  if (typeof navigator.requestMIDIAccess !== 'function') {
+    $('devices').innerHTML = '<li class="bad">В этом браузере нет Web MIDI. Откройте страницу в MIDIWeb.</li>';
+    diag('no-web-midi');
+    return;
+  }
+  try {
+    access = await navigator.requestMIDIAccess({ sysex: false });
+  } catch (e) {
+    $('devices').innerHTML = `<li class="bad">Доступ к MIDI не выдан: ${e && e.message ? e.message : e}</li>`;
+    diag('access-denied', { error: String(e && e.message ? e.message : e) });
+    return;
+  }
+  access.onstatechange = (e) => {
+    const p = e.port;
+    record({ kind: 'state', text: `${p.type} «${p.name}»: ${p.state}/${p.connection}`, ts: e.timeStamp, arrive: performance.now() });
+    attachInputs();
+  };
+  attachInputs();
+};
+
+const attached = new WeakSet();
+
+function attachInputs() {
+  const items = [];
+  const found = [];
+  access.inputs.forEach((input) => {
+    // Подписываемся обоими способами: замены Web MIDI в iOS-браузерах поддерживают не всё.
+    // Повторы одного сообщения отсекает onMessage.
+    if (!attached.has(input)) {
+      attached.add(input);
+      input.onmidimessage = onMessage;
+      if (typeof input.addEventListener === 'function') input.addEventListener('midimessage', onMessage);
+      if (typeof input.open === 'function') input.open().catch(() => {});
+    }
+    found.push({ name: input.name, manufacturer: input.manufacturer, state: input.state, connection: input.connection });
+    items.push(`<li><b>${input.name || 'без имени'}</b> <span class="muted">${input.manufacturer || ''} · ${input.state}/${input.connection}</span></li>`);
+  });
+  $('devices').innerHTML = items.length ? items.join('') : '<li class="bad">Устройств нет. Подключите пианино и нажмите «Подключить MIDI» ещё раз.</li>';
+  diag('inputs', { inputs: found, size: access.inputs.size });
+}
+
+// --- Сообщения ---
+let lastSeen = null;
+let firstMessageReported = false;
+
+function onMessage(e) {
+  // Одно и то же событие может прийти дважды (onmidimessage и addEventListener).
+  const key = [...(e.data || [])].join(',') + '@' + e.timeStamp;
+  if (e === lastSeen || key === lastSeen) return;
+  lastSeen = key;
+  const arrive = performance.now();
+  if (!firstMessageReported) {
+    firstMessageReported = true;
+    diag('first-message', { data: [...(e.data || [])], timeStamp: e.timeStamp });
+  }
+  const [status = 0, d1 = 0, d2 = 0] = e.data || [];
+  const kind = status & 0xf0;
+  let text, value = '';
+  if (kind === 0x90 && d2 > 0) { text = 'Нажата ' + noteName(d1); value = d2; }
+  else if (kind === 0x80 || kind === 0x90) { text = 'Отпущена ' + noteName(d1); value = d2; }
+  else if (kind === 0xb0) { text = d1 === 64 ? 'Педаль' : 'CC' + d1; value = d2; }
+  else if (status === 0xfe || status === 0xf8) return; // Active Sensing и Clock не показываем
+  else { text = 'Прочее ' + [...(e.data || [])].map((b) => b.toString(16).padStart(2, '0')).join(' '); }
+
+  const row = { kind: 'midi', text, value, data: [...(e.data || [])], ts: e.timeStamp, arrive };
+
+  if (kind === 0x90 && d2 > 0) {
+    $('note').textContent = noteName(d1);
+    $('velocity').textContent = d2;
+    if (typeof e.timeStamp === 'number' && e.timeStamp > 0) {
+      delays.push(arrive - e.timeStamp);
+      row.dts = lastNoteTs === null ? null : e.timeStamp - lastNoteTs;
+      lastNoteTs = e.timeStamp;
+    }
+    row.darrive = lastNoteArrive === null ? null : arrive - lastNoteArrive;
+    lastNoteArrive = arrive;
+  }
+  if (kind === 0xb0 && d1 === 64) {
+    const on = d2 >= 64;
+    $('pedal').textContent = on ? `нажата (${d2})` : `отпущена (${d2})`;
+    $('pedal').className = 'pedal' + (on ? ' on' : '');
+  }
+  record(row);
+  updateStats();
+}
+
+function record(row) {
+  row.n = events.length + 1;
+  events.push(row);
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td>${row.n}</td><td>${row.text}</td><td>${row.value ?? ''}</td>` +
+    `<td class="wide">${fmt(row.ts)}</td><td class="wide">${fmt(row.arrive)}</td><td>${fmt(row.arrive - row.ts)}</td>` +
+    `<td>${fmt(row.dts)}</td><td>${fmt(row.darrive)}</td>`;
+  const log = $('log');
+  log.insertBefore(tr, log.firstChild);
+  while (log.children.length > 200) log.removeChild(log.lastChild);
+  $('counts').textContent = `Сообщений: ${events.filter((r) => r.kind === 'midi').length}`;
+}
+
+function updateStats() {
+  if (!delays.length) {
+    $('verdict').textContent = events.some((r) => r.kind === 'midi')
+      ? 'У событий нет метки времени (timeStamp пустой или 0).' : '';
+    return;
+  }
+  const min = Math.min(...delays), max = Math.max(...delays);
+  const avg = delays.reduce((a, b) => a + b, 0) / delays.length;
+  $('dmin').textContent = fmt(min); $('davg').textContent = fmt(avg); $('dmax').textContent = fmt(max);
+  const verdict = $('verdict');
+  if (delays.length < 10) { verdict.textContent = `Нажмите ещё ${10 - delays.length} нот для вывода.`; verdict.className = 'verdict'; }
+  else if (max < 0.5) { verdict.textContent = 'Похоже, метка = время прихода в страницу: точного времени нажатия нет.'; verdict.className = 'verdict bad'; }
+  else { verdict.textContent = 'Метка раньше прихода: похоже на настоящее время нажатия.'; verdict.className = 'verdict ok'; }
+}
+
+// --- Журнал ---
+$('clear').onclick = () => {
+  events.length = 0; delays.length = 0; lastNoteTs = lastNoteArrive = null;
+  $('log').innerHTML = ''; $('counts').textContent = 'Сообщений: 0'; $('verdict').textContent = '';
+  ['dmin', 'davg', 'dmax', 'note', 'velocity'].forEach((id) => $(id).textContent = '—');
+};
+
+$('send').onclick = async () => {
+  const devices = [];
+  if (access) access.inputs.forEach((i) => devices.push({ name: i.name, manufacturer: i.manufacturer, state: i.state, connection: i.connection }));
+  const body = JSON.stringify({ sentAt: new Date().toISOString(), env: Object.fromEntries(env), userAgent: navigator.userAgent, devices, events });
+  try {
+    const res = await fetch('/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    $('sendStatus').textContent = res.ok ? `Отправлено: ${events.length} событий` : `Ошибка ${res.status}`;
+  } catch (e) {
+    $('sendStatus').textContent = 'Не удалось отправить: ' + e;
+  }
+};
+</script>
+</body>
+</html>

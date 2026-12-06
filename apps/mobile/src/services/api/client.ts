@@ -1,5 +1,5 @@
 import { ApiError, type ApiErrorCode, DeviceRegistration } from '@piano/contracts';
-import * as SecureStore from 'expo-secure-store';
+import { tokenStore } from './token-store';
 
 import { apiBaseUrl } from './config';
 
@@ -25,13 +25,13 @@ async function register(): Promise<string> {
   const res = await rawFetch('/devices', { method: 'POST' });
   if (!res.ok) throw await toError(res);
   const { token } = DeviceRegistration.parse(await res.json());
-  await SecureStore.setItemAsync(TOKEN_KEY, token);
+  await tokenStore.set(TOKEN_KEY, token);
   return token;
 }
 
 /** Токен устройства: из защищённого хранилища или новая анонимная регистрация. */
 function deviceToken(): Promise<string> {
-  tokenPromise ??= (async () => (await SecureStore.getItemAsync(TOKEN_KEY)) ?? register())();
+  tokenPromise ??= (async () => (await tokenStore.get(TOKEN_KEY)) ?? register())();
   tokenPromise.catch(() => {
     tokenPromise = null;
   });
@@ -91,7 +91,7 @@ async function authorized(path: string, init: RequestInit): Promise<Response> {
   let res = await send(await deviceToken());
   if (res.status === 401) {
     // Токен не узнали (база сервера сброшена) — регистрируемся заново, один раз.
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await tokenStore.remove(TOKEN_KEY);
     tokenPromise = null;
     res = await send(await deviceToken());
   }

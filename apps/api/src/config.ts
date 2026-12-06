@@ -12,6 +12,11 @@ export interface AppConfig {
   appDbPath: string;
   /** Файлы пьес: library/<pieceId>/score.musicxml. */
   libraryDir: string;
+  /**
+   * Стартовая библиотека (STARTER_DIR): starter.json и MusicXML пьес, которые получает каждое
+   * новое устройство. Не в git: в ней ноты, которые нельзя распространять. Нет папки — нет пьес.
+   */
+  starterDir: string;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -22,6 +27,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     dataDir,
     appDbPath: join(dataDir, 'app.sqlite'),
     libraryDir: join(dataDir, 'library'),
+    starterDir: resolve(env.STARTER_DIR ?? join(dataDir, 'starter')),
   };
 }
 

@@ -1,0 +1,353 @@
+/* Блоки содержимого «Мягкого звука»: стили из CSS артбордов холста. */
+
+/* --- Каркас экрана с таб-баром: поля 16, сверху безопасная зона + 12, снизу место под таб-бар --- */
+.screen {
+  max-width: var(--col-max);
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: calc(var(--safe-top) + 12px) calc(var(--pad) + var(--safe-right)) var(--dock-space)
+    calc(var(--pad) + var(--safe-left));
+}
+
+/* Вуаль сверху: список уходит под неё, а не под вырез экрана */
+.topfade {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--safe-top) + 8px);
+  background: linear-gradient(var(--bg) 70%, rgba(243, 240, 234, 0));
+  z-index: var(--z-topfade);
+  pointer-events: none;
+}
+
+.header {
+  padding: 0 4px;
+}
+.title {
+  margin: 6px 0 0;
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.title b {
+  color: var(--blue);
+  font-weight: 800;
+}
+.rule {
+  width: 36px;
+  height: 2px;
+  margin: 14px 0 18px;
+  background: var(--blue);
+}
+
+/* --- Панель: молочная, r26, тень вверх --- */
+.panel {
+  border-radius: var(--r-panel);
+  background: var(--card);
+  box-shadow: var(--up);
+  padding: 16px;
+}
+.panelList {
+  padding: 16px 10px 10px;
+}
+.panelHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 10px 12px;
+}
+.panel:not(.panelList) .panelHead {
+  padding: 0 0 12px;
+}
+.blueCaps {
+  color: var(--blue);
+}
+
+/* --- Теги: 22, 9/700/.2em --- */
+.tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.tagNew {
+  background: var(--blue-tint);
+  color: var(--blue);
+}
+.tagErr {
+  background: var(--red-tint);
+  color: var(--red-ink);
+}
+.tagGray {
+  background: var(--gray-tint);
+  color: var(--ink2);
+}
+.tagDig {
+  background: var(--blue);
+  color: #fff;
+}
+.tagDig i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+/* --- Плитка-показатель --- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.stat {
+  border-radius: var(--r-tile);
+  background: var(--card);
+  box-shadow: var(--up-s);
+  padding: 12px 12px 11px;
+  min-width: 0;
+}
+.statLabel {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+}
+.statValue {
+  display: block;
+  margin-top: 6px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.statMuted {
+  color: #b3ada4;
+}
+/* «Не указан» и подобные слова тусклым — мельче, чтобы влезали в плитку */
+.statWord {
+  margin-top: 9px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.statNote {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--ink3);
+}
+
+/* --- «Ошибок распознавания нет» --- */
+.ok {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 16px;
+  border-radius: var(--r-row);
+  background: var(--green-tint);
+  color: var(--green-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.okDot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(35, 149, 90, 0.3);
+}
+
+/* --- Блок ошибок распознавания --- */
+.errBox {
+  border-radius: var(--r-row);
+  background: var(--red-wash);
+  padding: 14px 16px;
+}
+.errHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  color: var(--red-ink);
+}
+.errTitle {
+  font-size: 15px;
+  font-weight: 700;
+}
+.errHead .caps {
+  font-size: 10px;
+  color: var(--red-ink);
+}
+.errRow {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-top: 1px solid rgba(200, 40, 59, 0.12);
+}
+.barBadge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--r-badge);
+  background: var(--red);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.errReason {
+  font-size: 14px;
+  font-weight: 600;
+}
+.errDetail {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink2);
+}
+
+/* --- Строки «ключ — значение» --- */
+.kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.kv > :last-child {
+  color: var(--ink2);
+  text-align: right;
+}
+
+/* --- Строка источника в шторке добавления --- */
+.source {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 68px;
+  margin-bottom: 10px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-row);
+  background: var(--card);
+  box-shadow: var(--up-s);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease);
+}
+.source:active {
+  transform: scale(0.985);
+}
+.sourceText {
+  flex: 1;
+  min-width: 0;
+}
+.sourceTitle {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+.sourceSub {
+  display: block;
+  margin-top: 4px;
+}
+
+/* Плитка с иконкой: вдавленная, синий значок */
+.iconTile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-tile-s);
+  background: var(--bg);
+  box-shadow: var(--in);
+  color: var(--blue);
+}
+.iconTileL {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--r-tile);
+}
+.iconTileOff {
+  color: var(--ink3);
+}
+.iconTileLost {
+  color: var(--red-ink);
+}
+
+/* --- Полоска прогресса --- */
+.progress {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.progressFill {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 3px;
+  background: var(--blue);
+  transition: width 0.42s var(--ease-out);
+}
+
+/* --- Скелет --- */
+.skeleton {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--sk-a) 0%, var(--sk-b) 50%, var(--sk-a) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.skeletonNotes {
+  background-image: linear-gradient(90deg, var(--sk-notes-a) 0%, var(--sk-notes-b) 50%, var(--sk-notes-a) 100%);
+}
+.skeletonStill {
+  animation: none;
+}
+
+/* --- Пустое состояние --- */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 18px 0;
+  text-align: center;
+}
+.emptyTitle {
+  margin: 10px 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.emptyText {
+  max-width: 300px;
+  margin: 0 0 26px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink2);
+}

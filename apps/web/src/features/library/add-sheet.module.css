@@ -1,0 +1,21 @@
+.shots {
+  margin-bottom: 10px;
+  padding: 14px;
+  border-radius: var(--r-row);
+  background: var(--card);
+  box-shadow: var(--up-s);
+}
+.shotsText {
+  font-size: 16px;
+  font-weight: 600;
+}
+.shotsButtons {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.meterLabel {
+  margin: 2px 2px 8px;
+  font-size: 14px;
+  color: var(--ink2);
+}

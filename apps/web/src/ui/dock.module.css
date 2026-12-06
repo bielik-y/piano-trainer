@@ -1,0 +1,52 @@
+/* Таб-бар и «+»: 64 высотой, на 8 выше полоски «домой». */
+.dock {
+  position: fixed;
+  left: calc(max(0px, calc((100% - var(--col-max)) / 2)) + var(--pad) + var(--safe-left));
+  right: calc(max(0px, calc((100% - var(--col-max)) / 2)) + var(--pad) + 64px + 16px + var(--safe-right));
+  bottom: var(--dock-bottom);
+  z-index: var(--z-dock);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  height: var(--dock-h);
+  border-radius: var(--r-dock);
+  background: var(--card);
+  box-shadow: var(--up);
+}
+.tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 64px;
+  height: 56px;
+  color: var(--ink3);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.tab[aria-current='page'] {
+  color: var(--blue);
+}
+/* Точка статуса инструмента на вкладке «Профиль» */
+.dot {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  margin-left: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--card);
+}
+.fab {
+  position: fixed;
+  right: calc(max(0px, calc((100% - var(--col-max)) / 2)) + var(--pad) + var(--safe-right));
+  bottom: var(--dock-bottom);
+  z-index: var(--z-dock);
+  box-shadow: var(--shadow-blue-round);
+}

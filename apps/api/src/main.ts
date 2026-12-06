@@ -9,6 +9,10 @@ import { setupSwagger } from './swagger.js';
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
   await configureApp(app, loadOmrConfig());
+  // Веб-версия в разработке ходит в API через прокси dev-сервера Expo (тот же origin), но с
+  // EXPO_PUBLIC_API_URL или с другого хоста запросы идут с чужого origin. Доступ — по Bearer-токену
+  // устройства, cookie нет, поэтому разрешаем любой origin.
+  app.enableCors({ origin: true });
   setupSwagger(app);
   app.enableShutdownHooks();
   const port = Number(process.env.PORT ?? 3000);

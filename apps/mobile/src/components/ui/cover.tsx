@@ -1,6 +1,6 @@
 import type { CoverKind, PieceCover } from '@piano/contracts';
 import { useEffect, useMemo } from 'react';
-import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -24,7 +24,7 @@ import Svg, {
 
 import { COVER_PALETTES, type CoverPalette } from '@/theme/covers';
 
-const GRAIN = require('../../../assets/images/grain.png');
+import { CoverGrain } from './cover-grain';
 
 /**
  * Обложка произведения «Мягкого звука» — по мотивам референса Soft / Sound: чёткие круги, дуги и клинья
@@ -86,9 +86,7 @@ export function Cover({ cover, size, radius, gray = false, motion = true, style 
         </Animated.View>
       ) : null}
       {spec.top ? layer(spec.top) : null}
-      <View style={[StyleSheet.absoluteFill, styles.grain]} pointerEvents="none">
-        <Image source={GRAIN} resizeMode="repeat" style={StyleSheet.absoluteFill} />
-      </View>
+      <CoverGrain />
       {gray ? <View style={[StyleSheet.absoluteFill, styles.gray]} pointerEvents="none" /> : null}
     </View>
   );
@@ -413,7 +411,6 @@ function buildSpec(kind: CoverKind, c: CoverPalette): Spec {
 }
 
 const styles = StyleSheet.create({
-  grain: { opacity: 0.55, mixBlendMode: 'overlay' },
   /** Серая заливка в режиме «насыщенность» обесцвечивает всё под ней (iOS и Android). */
   gray: { backgroundColor: '#8A8A8A', mixBlendMode: 'saturation' },
 });

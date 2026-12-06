@@ -1,0 +1,114 @@
+/* Шторка снизу: тёплое затемнение, молочная панель на всю ширину, скругление 32 сверху. */
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scrim);
+}
+.nested {
+  z-index: var(--z-scrim-nested);
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  touch-action: none;
+}
+.shown .scrim {
+  opacity: 1;
+  transition-duration: 0.4s;
+}
+
+.sheet {
+  position: absolute;
+  left: max(0px, calc((100% - var(--col-max)) / 2));
+  right: max(0px, calc((100% - var(--col-max)) / 2));
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--safe-top) - 8px);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  background: var(--bg);
+  box-shadow: var(--shadow-sheet);
+  outline: none;
+  /* закрытие: 380 мс; открытие — в .shown */
+  transition:
+    transform 0.38s var(--ease),
+    top 0.38s var(--ease);
+}
+.shown .sheet {
+  transition:
+    transform 0.55s var(--ease),
+    top 0.5s var(--ease);
+}
+.sheet.dragging {
+  transition: none;
+  user-select: none;
+}
+/* частичная и во весь экран: верх задаётся top, низ прижат */
+.expandable {
+  max-height: none;
+}
+
+.handle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+}
+.handle i {
+  display: block;
+  width: 40px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--handle);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 18px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.body::-webkit-scrollbar {
+  display: none;
+}
+.bodyLocked {
+  overflow-y: hidden;
+}
+.noFooter {
+  padding-bottom: calc(var(--safe-bottom) + 12px);
+}
+
+.footer {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  padding: 12px 18px calc(var(--safe-bottom) + 12px);
+  background: linear-gradient(rgba(243, 240, 234, 0), var(--bg) 30%);
+}
+
+/* Шапка шторки: капс над заголовком 24 и кнопка «Закрыть» справа */
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.headTitle {
+  margin: 8px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}

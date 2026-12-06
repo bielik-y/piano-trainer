@@ -2,6 +2,8 @@ node_modules/
 dist/
 # Собранный бандл нот для WebView мобилки (pnpm --filter @piano/notation-view build:mobile)
 apps/mobile/assets/notation/
+# Тот же бандл для iframe веб-клиента (apps/web/scripts/ensure-notation.mjs)
+apps/web/public/notation/
 coverage/
 .turbo/
 *.tsbuildinfo
@@ -22,3 +24,6 @@ services/omr-worker/bench/envs/
 
 # Локальные данные OMR (SQLite, загруженные файлы, результаты)
 .data/
+
+# Сертификат для HTTPS в локальной сети (scripts/serve-web.mjs --https)
+.certs/
