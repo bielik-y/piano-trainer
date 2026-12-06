@@ -173,7 +173,7 @@ export function DevEngineScreen() {
       <div style={{ height: 14 }} />
       <Panel title="Скорость JavaScript">
         <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--ink3)' }}>
-          Простой цикл на 30 млн шагов. С JIT — доли секунды (ПК: 0,17 с), без JIT — в 10–50 раз дольше. Сравните MIDIWeb и Safari.
+          Цикл с вызовом функции и массивом, 20 млн шагов. С JIT — десятки миллисекунд (ПК: 27 мс), без JIT — больше секунды (ПК без JIT: 1,2 с).
         </p>
         <Button size="md" tone="sec" hug disabled={busy !== null} onClick={() => setJit(jsLoop())}>
           Проверить
@@ -274,13 +274,16 @@ async function scoreXml(id: string): Promise<string> {
   return (await import('../../../../packages/score-core/fixtures/friend-in-me.musicxml?raw')).default;
 }
 
-/** Цикл с целочисленной арифметикой: показывает, работает ли JIT. */
+/** Цикл с вызовом маленькой функции и типизированным массивом: с JIT и без него разница в десятки раз. */
+function step(v: number, i: number): number {
+  return ((v ^ (i << 1)) + 1) | 0;
+}
 function jsLoop(): string {
+  const a = new Int32Array(1024);
   const t0 = performance.now();
-  let x = 1;
-  for (let i = 0; i < 30_000_000; i++) x = (x * 1103515245 + 12345) | 0;
+  for (let i = 0; i < 20_000_000; i++) a[i & 1023] = step(a[(i + 1) & 1023]!, i);
   const elapsed = performance.now() - t0;
-  return `${Math.round(elapsed)} мс (контроль: ${x & 1})`;
+  return `${Math.round(elapsed)} мс (контроль: ${a[5]})`;
 }
 
 /** Ответ воркера на следующий запрос. */
