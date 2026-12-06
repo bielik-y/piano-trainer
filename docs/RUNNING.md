@@ -35,6 +35,27 @@ pnpm dev:web
 - Витрины (только в режиме разработки): `/dev/ui` — все компоненты и замер скорости 20 живых обложек, `/dev/covers` — обложки рядом с SVG из макета.
 - Прежняя веб-версия на Expo (заморожена): `pnpm dev:web:expo`, `pnpm build:web:expo`, `pnpm serve:web:expo`. Адрес тот же, :8080, поэтому одновременно с новой не запускается. Первая загрузка долгая (~20 с): Metro собирает бандл.
 
+### HTTPS в локальной сети
+
+В iOS 27 страница, открытая по `http://` с адреса в локальной сети, работает **без JIT**: JavaScript и WebAssembly
+медленнее в 10–20 раз, и Verovio считает ноты секундами (замеры — `docs/NOTATION_WORKER_PLAN.md`, шаг 0;
+[WebKit bug 324968](https://bugs.webkit.org/show_bug.cgi?id=324968)). По `https://` скорость полная.
+
+```bash
+# один раз: сертификат на адрес компьютера в сети (заменить IP на свой), .certs/ не в git
+mkdir -p .certs && MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 825   -keyout .certs/local.key -out .certs/local.crt -subj "/CN=Piano Trainer local"   -addext "subjectAltName=IP:192.168.1.208,DNS:localhost,IP:127.0.0.1"   -addext "basicConstraints=critical,CA:TRUE" -addext "extendedKeyUsage=serverAuth"
+
+pnpm build:web && WEB_PORT=8443 node scripts/serve-web.mjs --https
+```
+
+Сертификат самоподписанный: Safari предупредит, что соединение не защищено. Чтобы предупреждения не было
+(и чтобы его принял MIDIWeb), сертификат ставится на телефон: открыть `http://<адрес>:8088/local.crt` в Safari →
+«Параметри → Профіль завантажено → Встановити» → «Загальні → Про пристрій → Параметри довіри сертифікатам» —
+включить. Пока профиль стоит, этот сертификат подтверждает любой сайт — ключ `.certs/local.key` не передавать, а
+профиль удалить, когда он не нужен («Загальні → VPN і керування пристроєм»).
+
+У `https://…:8443` своё хранилище: токен устройства и библиотека — не те, что на `http://…:8088`.
+
 ### Стартовая библиотека
 
 Каждое новое устройство при регистрации получает 4 пьесы: Шопен (прелюдия ми минор), Моцарт (соната K. 545, ч. 1), Джоплин (The Entertainer) и Just The Two Of Us. Пьесы лежат в `.data/starter/` (`starter.json` + MusicXML) — **не в git**: это ноты, которые нельзя выкладывать в публичный репозиторий. Взяты из данных бенчмарка распознавания: три эталона из `services/omr-worker/bench/data/reference/`, Just The Two Of Us — результат конвейера `bench/out/pipeline/rules5/two-of-us/`.

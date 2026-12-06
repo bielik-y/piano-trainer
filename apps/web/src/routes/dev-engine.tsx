@@ -164,7 +164,8 @@ export function DevEngineScreen() {
       <Panel title="Устройство">
         <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--ink2)', wordBreak: 'break-word' }}>
           Worker: {typeof Worker === 'function' ? 'есть' : 'нет'} · WebAssembly: {typeof WebAssembly === 'object' ? 'есть' : 'нет'} · ядер:{' '}
-          {navigator.hardwareConcurrency || '?'}
+          {navigator.hardwareConcurrency || '?'}{' '}
+          · защищённая страница: {window.isSecureContext ? 'да' : 'нет'} ({location.protocol.replace(':', '')})
           <br />
           {navigator.userAgent}
         </p>

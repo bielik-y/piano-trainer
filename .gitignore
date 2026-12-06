@@ -24,3 +24,6 @@ services/omr-worker/bench/envs/
 
 # Локальные данные OMR (SQLite, загруженные файлы, результаты)
 .data/
+
+# Сертификат для HTTPS в локальной сети (scripts/serve-web.mjs --https)
+.certs/
