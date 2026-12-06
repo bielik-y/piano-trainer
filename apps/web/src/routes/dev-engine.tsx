@@ -46,7 +46,8 @@ export function DevEngineScreen() {
   const pieces = usePieces();
   const ready = (pieces.data ?? []).filter((p) => !p.deletedAt);
   const [pieceId, setPieceId] = useState<string>('');
-  const chosen = pieceId || ready[0]?.id || '';
+  const chosen = pieceId || ready[0]?.id || FIXTURE;
+  const [jit, setJit] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +66,7 @@ export function DevEngineScreen() {
     setError(null);
     setBusy(fresh ? 'Воркер, первый запуск…' : 'Тот же воркер…');
     try {
-      const xml = await fetchScoreXml(chosen);
+      const xml = await scoreXml(chosen);
       const stop = startPauseWatch();
       const t0 = performance.now();
       let initMs = 0;
@@ -116,7 +117,7 @@ export function DevEngineScreen() {
     setError(null);
     setBusy('Как сейчас (iframe)…');
     try {
-      const xml = await fetchScoreXml(chosen);
+      const xml = await scoreXml(chosen);
       frameState.current = { t0: performance.now(), stop: startPauseWatch() };
       setFrameRun({ key: Date.now(), xml });
     } catch (err) {
@@ -170,6 +171,17 @@ export function DevEngineScreen() {
       </Panel>
 
       <div style={{ height: 14 }} />
+      <Panel title="Скорость JavaScript">
+        <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--ink3)' }}>
+          Простой цикл на 30 млн шагов. С JIT — доли секунды (ПК: 0,17 с), без JIT — в 10–50 раз дольше. Сравните MIDIWeb и Safari.
+        </p>
+        <Button size="md" tone="sec" hug disabled={busy !== null} onClick={() => setJit(jsLoop())}>
+          Проверить
+        </Button>
+        {jit ? <p style={{ margin: '10px 0 0', fontSize: 15, fontWeight: 700 }}>{jit}</p> : null}
+      </Panel>
+
+      <div style={{ height: 14 }} />
       <Panel title="Шарик">
         <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--ink3)' }}>Его двигает главный поток: остановился — интерфейс занят, тапы ждут.</p>
         <Ball />
@@ -183,6 +195,7 @@ export function DevEngineScreen() {
               {p.title}
             </option>
           ))}
+          <option value={FIXTURE}>Тестовая: «You've Got a Friend in Me» (без библиотеки)</option>
         </select>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
           <Button size="md" hug disabled={!chosen || busy !== null} onClick={() => void runFrame()}>
@@ -251,6 +264,23 @@ export function DevEngineScreen() {
       ) : null}
     </Screen>
   );
+}
+
+/** Пьеса из репозитория: ей не нужна библиотека (например, в Safari, где у устройства своя пустая библиотека). */
+const FIXTURE = 'fixture';
+
+async function scoreXml(id: string): Promise<string> {
+  if (id !== FIXTURE) return fetchScoreXml(id);
+  return (await import('../../../../packages/score-core/fixtures/friend-in-me.musicxml?raw')).default;
+}
+
+/** Цикл с целочисленной арифметикой: показывает, работает ли JIT. */
+function jsLoop(): string {
+  const t0 = performance.now();
+  let x = 1;
+  for (let i = 0; i < 30_000_000; i++) x = (x * 1103515245 + 12345) | 0;
+  const elapsed = performance.now() - t0;
+  return `${Math.round(elapsed)} мс (контроль: ${x & 1})`;
 }
 
 /** Ответ воркера на следующий запрос. */
