@@ -2,8 +2,9 @@
 // прежняя версия на Expo (apps/mobile/dist после `pnpm build:web:expo`).
 // Статика со сжатием gzip и кэшем, маршруты приложения → index.html, /v1/… → API (localhost:3000).
 // Тот же адрес и порт, что у `pnpm dev:web` (8080): токен устройства в localStorage сохраняется.
-// С `--https` — по HTTPS с сертификатом из .certs/ (docs/RUNNING.md): в iOS 27 страницы по http:// из локальной
-// сети работают без JIT, и Verovio считает в 10–20 раз медленнее. Сертификат для установки на телефон — /local.crt.
+// По HTTPS (сертификат — scripts/local-cert.mjs, docs/RUNNING.md): в iOS 27 страница по http:// из локальной сети
+// работает без JIT, и Verovio считает в 10–40 раз медленнее. `--http` — по http (для проверки на компьютере).
+// Сертификат удостоверяющего центра для установки на телефон — /ca.crt.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer as createHttpServer, request } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
@@ -11,10 +12,10 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
+import { CA_CERT, ensureLocalCert } from './local-cert.mjs';
+
 const EXPO = process.argv.includes('--expo');
-const HTTPS = process.argv.includes('--https');
-const CERT_DIR = resolve(import.meta.dirname, '..', '.certs');
-const CERT = join(CERT_DIR, 'local.crt');
+const TLS = process.argv.includes('--http') ? null : ensureLocalCert();
 const ROOT = resolve(import.meta.dirname, '..', 'apps', EXPO ? 'mobile' : 'web', 'dist');
 const PORT = Number(process.env.WEB_PORT ?? 8080);
 const API = { host: 'localhost', port: Number(process.env.API_PORT ?? 3000) };
@@ -78,21 +79,15 @@ function proxyToApi(req, res) {
   req.pipe(upstream);
 }
 
-if (HTTPS && !existsSync(CERT)) {
-  console.error('Нет сертификата .certs/local.crt — как его сделать, см. docs/RUNNING.md («HTTPS в локальной сети»).');
-  process.exit(1);
-}
-const createServer = HTTPS
-  ? (handler) => createHttpsServer({ cert: readFileSync(CERT), key: readFileSync(join(CERT_DIR, 'local.key')) }, handler)
-  : createHttpServer;
+const createServer = TLS ? (handler) => createHttpsServer(TLS, handler) : createHttpServer;
 
 createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://local');
   if (url.pathname.startsWith('/v1/')) return proxyToApi(req, res);
-  // Сертификат для установки на телефон (Настройки → Основные → VPN и управление устройством).
-  if (url.pathname === '/local.crt' && existsSync(CERT)) {
-    res.writeHead(200, { 'Content-Type': 'application/x-x509-ca-cert', 'Content-Disposition': 'attachment; filename="piano-trainer-local.crt"' });
-    return res.end(readFileSync(CERT));
+  // Сертификат удостоверяющего центра — поставить на телефон, чтобы не было предупреждения (docs/RUNNING.md).
+  if (url.pathname === '/ca.crt' && existsSync(CA_CERT)) {
+    res.writeHead(200, { 'Content-Type': 'application/x-x509-ca-cert', 'Content-Disposition': 'attachment; filename="piano-trainer-ca.crt"' });
+    return res.end(readFileSync(CA_CERT));
   }
 
   // Ассеты лежат в dist/assets/…; маршруты приложения (/piece/…/notes) — это index.html.
@@ -113,7 +108,7 @@ createServer((req, res) => {
 }).listen(PORT, '0.0.0.0', () => {
   console.log('\nВеб-версия Piano Trainer (готовая сборка):');
   for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) console.log(`  ${HTTPS ? 'https' : 'http'}://${a.address}:${PORT}`);
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) console.log(`  ${TLS ? 'https' : 'http'}://${a.address}:${PORT}`);
   }
   console.log('API запускается отдельно: pnpm dev:api\n');
 });

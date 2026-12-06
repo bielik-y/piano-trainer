@@ -39,7 +39,7 @@ pnpm-монорепо + Turborepo. Пакеты `@piano/*`.
 pnpm install
 pnpm typecheck && pnpm test     # все пакеты через turbo
 pnpm dev:mobile                 # Expo dev-сервер, берёт EXPO_TOKEN из ~/.expo-token
-pnpm dev:web                    # apps/web (Vite) в локальной сети на :8080, /v1 → API
+pnpm dev:web                    # apps/web (Vite) в локальной сети, https://…:8080 (HTTPS обязателен для JIT в iOS 27), /v1 → API
 pnpm dev:web:expo               # прежняя веб-версия на Expo (заморожена), тот же :8080
 pnpm dev:api                    # API на :3000, префикс /v1
 pnpm infra:up                   # Postgres/Redis/MinIO (нужен Docker)
