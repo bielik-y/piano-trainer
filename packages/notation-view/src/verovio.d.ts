@@ -14,5 +14,8 @@ declare module 'verovio/esm' {
     redoLayout(options?: Record<string, unknown>): void;
     renderToSVG(page?: number): string;
     getPageCount(): number;
+    getMEI(options?: Record<string, unknown>): string;
+    renderToTimemap(options?: Record<string, unknown>): unknown;
+    getMIDIValuesForElement(xmlId: string): { pitch?: number; time?: number; duration?: number };
   }
 }
