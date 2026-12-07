@@ -22,6 +22,8 @@ export interface MeasureInfo {
   /** Номер такта из партитуры (может быть затакт «0» или «12a»). */
   number: string;
   timeSig: TimeSignature;
+  /** Знаки при ключе: число диезов (> 0) или бемолей (< 0), 0 — без знаков. */
+  fifths: number;
   startQ: Quarters;
   durationQ: Quarters;
 }
@@ -31,6 +33,11 @@ export interface ScoreNote {
   id: string;
   /** Высота в MIDI (60 = до первой октавы). */
   midi: number;
+  /**
+   * Ступень звукоряда по записи: октава × 7 + номер ноты (до = 0 … си = 6). До первой октавы — 28.
+   * По ней призрак неверной ноты ставится на нужную линейку или промежуток.
+   */
+  diatonic: number;
   staff: Staff;
   measureIndex: number;
   onsetQ: Quarters;
@@ -40,7 +47,7 @@ export interface ScoreNote {
   grace: boolean;
 }
 
-/** Плоский индекс партитуры для движка практики. Строится один раз при импорте. */
+/** Плоский индекс партитуры для движка практики. Строит бандл нот после загрузки (buildPracticeScore). */
 export interface PracticeScore {
   measures: MeasureInfo[];
   /** Отсортированы по onsetQ, затем по midi. */
@@ -84,13 +91,14 @@ export function validateMeasures(_score: PracticeScore): MeasureIssue[] {
   throw new Error('Not implemented');
 }
 
-/** Ноты диапазона тактов для выбранных рук. */
-export function notesInRange(
-  _score: PracticeScore,
-  _range: MeasureRange,
-  _hands: Hands,
-): ScoreNote[] {
-  throw new Error('Not implemented');
+/** Ноты диапазона тактов для выбранных рук, в порядке партитуры. */
+export function notesInRange(score: PracticeScore, range: MeasureRange, hands: Hands): ScoreNote[] {
+  const staves = staffsForHands(hands);
+  return score.notes.filter(
+    (n) => n.measureIndex >= range.from && n.measureIndex <= range.to && staves.includes(n.staff),
+  );
 }
 
 export { readMeasures } from './measures';
+export { scanMei, type MeiNote } from './mei';
+export { buildPracticeScore, type PracticeScoreInput, type TimemapEntry } from './practice-score';

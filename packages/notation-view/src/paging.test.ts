@@ -24,6 +24,7 @@ const make = (numbers: string[]): MeasureInfo[] =>
     index,
     number,
     timeSig: { beats: 4, beatType: 4 },
+    fifths: 0,
     startQ: index * 4,
     durationQ: 4,
   }));

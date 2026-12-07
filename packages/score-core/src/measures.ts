@@ -12,6 +12,13 @@ function parseBeats(raw: string): number {
   return sum > 0 ? sum : DEFAULT_TIME.beats;
 }
 
+/** Знаки при ключе: число диезов (> 0) или бемолей (< 0); null — в такте <key> нет. */
+function readFifths(measureXml: string): number | null {
+  const key = /<key\b[^>]*>([\s\S]*?)<\/key>/.exec(measureXml);
+  const fifths = key && /<fifths>\s*(-?\d+)\s*<\/fifths>/.exec(key[1]!);
+  return fifths ? Number.parseInt(fifths[1]!, 10) : null;
+}
+
 function readTimeSig(measureXml: string): TimeSignature | null {
   const time = /<time\b[^>]*>([\s\S]*?)<\/time>/.exec(measureXml);
   if (!time) return null;
@@ -22,8 +29,8 @@ function readTimeSig(measureXml: string): TimeSignature | null {
 }
 
 /**
- * Список тактов первой партии MusicXML (score-partwise): номер такта из партитуры и
- * действующий размер. Размер переносится на следующие такты, пока не сменится.
+ * Список тактов первой партии MusicXML (score-partwise): номер такта из партитуры,
+ * действующие размер и знаки при ключе. Они переносятся на следующие такты, пока не сменятся.
  * Чистый TS без DOM — работает и в WebView, и в Node.
  *
  * Длительность такта пока номинальная (по размеру); точная длина затакта
@@ -36,14 +43,16 @@ export function readMeasures(musicXml: string): MeasureInfo[] {
 
   const measures: MeasureInfo[] = [];
   let timeSig = DEFAULT_TIME;
+  let fifths = 0;
   let startQ = 0;
   const re = /<measure\b([^>]*?)(?:\/>|>([\s\S]*?)<\/measure>)/g;
   for (let m = re.exec(part[1]!); m; m = re.exec(part[1]!)) {
     const index = measures.length;
     const number = /\bnumber\s*=\s*"([^"]*)"/.exec(m[1]!)?.[1] ?? String(index + 1);
     timeSig = readTimeSig(m[2] ?? '') ?? timeSig;
+    fifths = readFifths(m[2] ?? '') ?? fifths;
     const durationQ = (timeSig.beats * 4) / timeSig.beatType;
-    measures.push({ index, number, timeSig, startQ, durationQ });
+    measures.push({ index, number, timeSig, fifths, startQ, durationQ });
     startQ += durationQ;
   }
   return measures;
