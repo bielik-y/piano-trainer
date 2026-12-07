@@ -159,7 +159,7 @@ not_started ──первая попытка──► learning ──крите
         ─► пачка за кадр ─► стор инструмента (applyInputEvents) / сессия игры
         ─► clock.toSessionTime(timeStamp)          // общая шкала с аудио-часами (фаза 4.3)
         ─► practice-engine.matcher.feed(event) ─► MatchResult[]
-        ─► NotationFrame.post({highlight}) ─► iframe (Verovio SVG)
+        ─► NotationFrame.post({practiceCursor | practiceHit | practiceMiss}) ─► iframe (Verovio SVG)
 ```
 
 ### 6.2 Режим ожидания (`wait`)
@@ -190,11 +190,12 @@ not_started ──первая попытка──► learning ──крите
 
 - Бандл (Vite → один HTML с inline JS и WASM Verovio, 8 МБ, 2,4 МБ в gzip) — `apps/web/public/notation/index.html`; адрес iframe с `?v=<хеш>`, поэтому готовая сборка кэширует его навсегда. В `apps/mobile` тот же бандл лежал в ассетах и открывался в WebView.
 - Протокол — типизированные сообщения JSON (`protocol.ts` используют обе стороны):
-  - страница → iframe: `load {musicXml}`, `setLayout`, `goToPage`, `goToMeasure`, `autoScroll`, `showRange`, `showAll`, `highlight {ids, state}`, `clearHighlights`, `setTheme`;
-  - iframe → страница: `ready`, `loaded {measureCount, measures}`, `rendered`, `position`, `error`.
+  - страница → iframe: `load {musicXml, practice?}`, `setLayout`, `goToPage`, `goToMeasure`, `autoScroll`, `showRange`, `showAll`, `setPractice {on}`, `practiceCursor {ids, taken}`, `practiceHit {ids}`, `practiceMiss {ids, ghost?}`, `practiceClear`, `setTheme`;
+  - iframe → страница: `ready`, `loaded {measureCount, measures}`, `practiceScore {score}` (после `load` с `practice`), `rendered`, `position`, `tap {measureIndex, noteId?}` (тап по нотам в практике), `error`.
 - Сообщения — `window.postMessage` (JSON-строкой); до `ready` страница копит их в очереди; ответы фильтруются по `event.source` своего iframe.
 - Разделение рук: Verovio рисует только выбранные нотоносцы (через `select`/фильтрацию MEI в `score-core` перед загрузкой).
-- Подсветка — переключение CSS-классов у `g#<xml:id>`, без перерисовки SVG.
+- Подсветка практики (`src/practice.ts`) — CSS-классы у `g#<xml:id>` без перерисовки SVG; колонка и вспышка — блоки под SVG в контейнере страницы (строки, куска ленты), размеры по нотам и линиям нотоносца; призрак — копия головки ноты, сдвинутая на нужную ступень. Состояние живёт в бандле и ставится заново после каждой вставки SVG (страницы из кэша, строки колонки), анимации и их время — в CSS бандла.
+- Индекс нот для практики строится при `load` с `practice: true` сразу после `loadData`, до раскладки: после `select` timemap Verovio содержит только выбранные такты, а отрисовка после такого timemap роняет WASM (Verovio 6.3).
 
 ### 6.6 Отладка без пианино
 
