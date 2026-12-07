@@ -11,13 +11,26 @@ import type { VerovioToolkit } from 'verovio/esm';
  */
 export const PRACTICE_LOAD_OPTIONS = { expandNever: true } as const;
 
-/** Строит PracticeScore по загруженной пьесе. Раскладку страниц не трогает. */
-export function readPracticeScore(tk: VerovioToolkit, measures: readonly MeasureInfo[]): PracticeScore {
+export interface PracticeIndex {
+  score: PracticeScore;
+  /** xml:id тактов MEI по порядку (= MeasureInfo.index): по ним тап по нотам узнаёт номер такта. */
+  measureIds: string[];
+}
+
+/**
+ * Строит индекс по загруженной пьесе. Вызывать сразу после loadData, до выбора тактов (select): после него
+ * timemap Verovio содержит только выбранные такты, а отрисовка после такого timemap роняет WASM (Verovio 6.3).
+ */
+export function readPracticeIndex(tk: VerovioToolkit, measures: readonly MeasureInfo[]): PracticeIndex {
   const timemap = tk.renderToTimemap({ includeMeasures: true }) as TimemapEntry[];
-  return buildPracticeScore({
-    notes: scanMei(tk.getMEI({})),
-    timemap: Array.isArray(timemap) ? timemap : [],
-    midi: (id) => tk.getMIDIValuesForElement(id).pitch ?? null,
-    measures,
-  });
+  const mei = tk.getMEI({});
+  return {
+    score: buildPracticeScore({
+      notes: scanMei(mei),
+      timemap: Array.isArray(timemap) ? timemap : [],
+      midi: (id) => tk.getMIDIValuesForElement(id).pitch ?? null,
+      measures,
+    }),
+    measureIds: [...mei.matchAll(/<measure\b[^>]*?\sxml:id="([^"]+)"/g)].map((m) => m[1]!),
+  };
 }

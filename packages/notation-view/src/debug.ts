@@ -2,9 +2,11 @@
  * Отладочная страница (только pnpm dev): играет роль React Native —
  * шлёт в бандл сообщения протокола и печатает ответы.
  */
+import { createWaitMatcher, noteName, type WaitMatcher, type WaitUpdate } from '@piano/practice-engine';
 import type { MeasureInfo } from '@piano/score-core';
 import friendInMe from '../../score-core/fixtures/friend-in-me.musicxml?raw';
 import readingBasic from '../../score-core/fixtures/reading-basic.musicxml?raw';
+import waitCases from '../../score-core/fixtures/wait-cases.musicxml?raw';
 import chopin from '../../../services/omr-worker/bench/data/reference/chopin-prelude-e-minor.musicxml?raw';
 import entertainer from '../../../services/omr-worker/bench/data/reference/joplin-entertainer.musicxml?raw';
 import mozart from '../../../services/omr-worker/bench/data/reference/mozart-k545-1.musicxml?raw';
@@ -25,6 +27,7 @@ const FIXTURES: Record<string, string> = {
   'chopin-prelude-e-minor (эталон)': chopin,
   'joplin-entertainer (эталон, 92 такта)': entertainer,
   'mozart-k545-1 (эталон, 73 такта)': mozart,
+  'wait-cases (аккорд, лига, форшлаг, унисон)': waitCases,
 };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -71,8 +74,83 @@ function goTo(next: number) {
 
 function loadSelected() {
   const xml = FIXTURES[$<HTMLSelectElement>('fixture').value];
-  if (xml) send({ type: 'load', musicXml: xml });
+  matcher = null;
+  if (xml) send({ type: 'load', musicXml: xml, practice: practiceOn });
 }
+
+// ───────── Режим практики: роль экрана — движок решает, бандл рисует (docs/PRACTICE_WAIT_PLAN.md) ─────────
+
+let practiceOn = new URLSearchParams(location.search).get('practice') === '1';
+let matcher: WaitMatcher | null = null;
+/** С какой доли начали: к ней ведёт «Заново». */
+let startGroup = 0;
+let octave = 4;
+let firstShown = 0;
+let lastShown = 0;
+
+/** Курсор на текущую долю; если она не на экране — листаем к её такту. */
+function sendCursor() {
+  if (!matcher) return;
+  const g = matcher.current();
+  send({ type: 'practiceCursor', ids: g ? [...g.ids] : [], taken: matcher.taken() });
+  if (g && (g.measureIndex < firstShown || g.measureIndex > lastShown)) send({ type: 'goToMeasure', index: g.measureIndex });
+  const s = matcher.summary();
+  const bar = g ? (measures[g.measureIndex]?.number ?? String(g.measureIndex + 1)) : '';
+  $('practice-info').textContent = g
+    ? `${s.free ? `С такта ${bar} · без зачёта` : 'Ожидание'} · ждём ${g.midis.map(noteName).join(' + ')} · верно ${s.correct}, ошибок ${s.extra}`
+    : `Пройдено · точность ${Math.round(s.noteAccuracy * 100)} % · ${(s.durationMs / 1000).toFixed(1)} с${s.free ? ' · без зачёта' : ''}`;
+}
+
+function showUpdate(u: WaitUpdate) {
+  if (u.completed) send({ type: 'practiceHit', ids: [...u.completed.ids] });
+  if (u.wrong) {
+    send({ type: 'practiceMiss', ids: u.wrong.ids, ghost: { nearId: u.wrong.nearId, steps: u.wrong.steps } });
+    log(`ошибка: ${noteName(u.wrong.midi)}, призрак на ${u.wrong.steps > 0 ? '+' : ''}${u.wrong.steps} ступ.`);
+  }
+  sendCursor();
+}
+
+function press(midi: number) {
+  if (!matcher) return;
+  showUpdate(matcher.feed({ type: 'on', midi, velocity: 80, t: performance.now() }));
+}
+
+/** Курсор на долю group: free — переход (без зачёта), иначе «Заново» (обычная попытка). */
+function restart(group: number, free: boolean) {
+  if (!matcher) return;
+  if (free) matcher.seek(group);
+  else matcher.reset(group);
+  send({ type: 'practiceClear' });
+  sendCursor();
+}
+
+const KEYS = 'awsedftgyhujk';
+document.addEventListener('keydown', (e) => {
+  if (!matcher || e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+  const key = e.key.toLowerCase();
+  const i = KEYS.indexOf(key);
+  if (i >= 0) press((octave + 1) * 12 + i);
+  else if (key === 'z') octave = Math.max(1, octave - 1);
+  else if (key === 'x') octave = Math.min(7, octave + 1);
+  else if (key === ' ') {
+    e.preventDefault();
+    matcher.current()?.midis.forEach((m) => press(m));
+  } else if (key === 'q') {
+    const g = matcher.current();
+    const wrong = g ? [2, -2, 1, -1, 3].map((d) => g.midis[0]! + d).find((m) => !g.midis.includes(m)) : undefined;
+    if (wrong !== undefined) press(wrong);
+  } else if (key === 'r') restart(startGroup, false);
+});
+
+$('practice').classList.toggle('on', practiceOn);
+$('practice-bar').hidden = !practiceOn;
+$('practice').addEventListener('click', () => {
+  practiceOn = !practiceOn;
+  $('practice').classList.toggle('on', practiceOn);
+  $('practice-bar').hidden = !practiceOn;
+  if (!practiceOn) send({ type: 'setPractice', on: false });
+  loadSelected();
+});
 
 // Роль «RN»: main.ts пишет ответы в window.ReactNativeWebView.postMessage
 window.ReactNativeWebView = {
@@ -104,7 +182,26 @@ window.ReactNativeWebView = {
         );
         break;
       }
+      case 'practiceScore': {
+        matcher = createWaitMatcher({ score: msg.score, hands: 'RL' });
+        startGroup = matcher.groupAt(firstShown);
+        matcher.reset(startGroup);
+        log(`practiceScore: ${msg.score.notes.length} нот, ${matcher.groups.length} долей за ${msg.ms} мс; старт с такта ${firstShown + 1}`);
+        send({ type: 'setPractice', on: true });
+        sendCursor();
+        break;
+      }
+      case 'tap': {
+        if (!matcher) break;
+        const byNote = msg.noteId ? matcher.groupOfNote(msg.noteId) : -1;
+        const group = byNote >= 0 ? byNote : matcher.groupAt(msg.measureIndex);
+        log(`tap: такт ${msg.measureIndex + 1}${msg.noteId ? `, нота ${msg.noteId}` : ''} → доля ${group}`);
+        restart(group, true);
+        break;
+      }
       case 'position':
+        firstShown = msg.firstMeasure;
+        lastShown = msg.lastMeasure;
         page = msg.page;
         updateInfo();
         log(`position: страница ${msg.page + 1}/${msg.pageCount}, такты ${msg.firstMeasure}–${msg.lastMeasure}`);

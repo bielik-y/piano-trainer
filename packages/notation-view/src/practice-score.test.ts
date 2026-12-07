@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import friendInMe from '../../score-core/fixtures/friend-in-me.musicxml?raw';
 import readingBasic from '../../score-core/fixtures/reading-basic.musicxml?raw';
 import waitCases from '../../score-core/fixtures/wait-cases.musicxml?raw';
-import { PRACTICE_LOAD_OPTIONS, readPracticeScore } from './practice-score';
+import { PRACTICE_LOAD_OPTIONS, readPracticeIndex } from './practice-score';
 import { prepareMusicXml, renderRange } from './render';
 
 let toolkit: VerovioToolkit;
@@ -16,10 +16,10 @@ beforeAll(async () => {
 function load(xml: string): PracticeScore {
   toolkit.setOptions(PRACTICE_LOAD_OPTIONS);
   expect(toolkit.loadData(prepareMusicXml(xml))).toBeTruthy();
-  return readPracticeScore(toolkit, readMeasures(xml));
+  return readPracticeIndex(toolkit, readMeasures(xml)).score;
 }
 
-describe('readPracticeScore (Verovio 6.3)', () => {
+describe('readPracticeIndex (Verovio 6.3)', () => {
   it('wait-cases: лига, форшлаг, аккорд, унисон, нотоносцы и высоты', () => {
     const score = load(waitCases);
     expect(score.notes).toHaveLength(15);
@@ -47,6 +47,16 @@ describe('readPracticeScore (Verovio 6.3)', () => {
     const fis = at(8).find((n) => n.staff === 1)!;
     expect(fis).toMatchObject({ midi: 78, diatonic: 5 * 7 + 3, measureIndex: 2 });
     expect(score.measures.map((m) => m.fifths)).toEqual([1, 1, 1]);
+  });
+
+  it('id тактов по порядку, как MeasureInfo.index', () => {
+    toolkit.setOptions(PRACTICE_LOAD_OPTIONS);
+    toolkit.loadData(prepareMusicXml(waitCases));
+    const { measureIds } = readPracticeIndex(toolkit, readMeasures(waitCases));
+    expect(measureIds).toHaveLength(3);
+    const svg = renderRange(toolkit, { fromMeasure: 1, toMeasure: 1, widthPx: 800 });
+    expect(svg).toContain('id="' + measureIds[1] + '"');
+    expect(svg).not.toContain('id="' + measureIds[0] + '"');
   });
 
   it('id нот совпадают с нарисованными', () => {

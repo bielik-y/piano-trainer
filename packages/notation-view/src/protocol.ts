@@ -3,7 +3,7 @@
  * Импортируется обеими сторонами: apps/mobile (services/notation) и этим бандлом.
  * См. docs/ARCHITECTURE.md §6.5.
  */
-import type { MeasureInfo, Staff } from '@piano/score-core';
+import type { MeasureInfo, PracticeScore, Staff } from '@piano/score-core';
 import type { Density, Flip, Orientation } from './paging';
 
 /** Из чего сложилось время показа страницы (для замеров на телефоне). */
@@ -18,11 +18,22 @@ export interface RenderedTimings {
   cached: boolean;
 }
 
+/** Прежний набор состояний подсветки; остался только для замороженного apps/mobile. В практике — сообщения practice*. */
 export type HighlightState = 'correct' | 'wrong' | 'missed' | 'cursor';
+
+/** Призрак неверной ноты: головка у ноты nearId, на steps ступеней по записи выше (> 0) или ниже (< 0). */
+export interface PracticeGhost {
+  nearId: string;
+  steps: number;
+}
 
 /** RN → WebView */
 export type HostToViewMessage =
-  | { type: 'load'; musicXml: string }
+  /**
+   * practice — заодно построить индекс нот для движка практики и прислать practiceScore. Строится сразу после
+   * загрузки, до раскладки страниц: после выбора тактов Verovio отдаёт время только выбранных.
+   */
+  | { type: 'load'; musicXml: string; practice?: boolean }
   /**
    * Раскладка нот: ширина виджета, масштаб Verovio (по умолчанию 50), сколько тактов на странице (строке)
    * и режим. horizontal — по одной странице, WebView по высоте ровно с нотами; vertical — колонка строк,
@@ -65,8 +76,19 @@ export type HostToViewMessage =
   | { type: 'autoScroll'; direction: -1 | 0 | 1 }
   | { type: 'showRange'; fromMeasure: number; toMeasure: number; staves: Staff[] }
   | { type: 'showAll'; staves: Staff[] }
-  | { type: 'highlight'; ids: string[]; state: HighlightState }
-  | { type: 'clearHighlights' }
+  /**
+   * Режим практики: тап по нотам присылает tap (а не листает), ноты получают подсветку practice*.
+   * off — подсветка снимается.
+   */
+  | { type: 'setPractice'; on: boolean }
+  /** Курсор-колонка на доле ids; taken — уже нажатые ноты этой доли (зелёные), остальные синие. */
+  | { type: 'practiceCursor'; ids: string[]; taken: string[] }
+  /** Доля добрана: ноты зелёные и через 0,4 с за 0,6 с гаснут в чёрный, на месте доли — зелёная вспышка. */
+  | { type: 'practiceHit'; ids: string[] }
+  /** Неверное нажатие: ноты ids и колонка краснеют и дрожат 0,5 с; ghost — призрак сыгранной ноты. */
+  | { type: 'practiceMiss'; ids: string[]; ghost?: PracticeGhost }
+  /** Снять всю подсветку практики (переход к такту, «Заново»). */
+  | { type: 'practiceClear' }
   | { type: 'setTheme'; theme: 'light' | 'dark' };
 
 /** WebView → RN */
@@ -106,4 +128,11 @@ export type ViewToHostMessage =
       atStart?: boolean;
       atEnd?: boolean;
     }
+  /** Индекс нот для движка практики (load с practice: true); ms — сколько он строился. */
+  | { type: 'practiceScore'; score: PracticeScore; ms: number }
+  /**
+   * Тап по нотам в режиме практики: такт под пальцем и нота, если тап рядом с ней (до ~22 px по горизонтали
+   * от середины ноты). Куда ставить курсор, решает экран.
+   */
+  | { type: 'tap'; measureIndex: number; noteId?: string }
   | { type: 'error'; message: string };

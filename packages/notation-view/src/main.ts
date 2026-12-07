@@ -22,6 +22,8 @@ import {
 import { autoScrollStep, scrollLeftForMeasure, visibleBars, type Bar } from './ribbon';
 import { atScale, fitScale, widestPages, type ScoreMetrics } from './fit';
 import { installFonts } from './fonts';
+import { createPracticeView, installPracticeStyles } from './practice';
+import { PRACTICE_LOAD_OPTIONS, readPracticeIndex } from './practice-score';
 import type { HostToViewMessage, RenderedTimings, ViewToHostMessage } from './protocol';
 import {
   DEFAULT_SCALE,
@@ -77,6 +79,8 @@ interface CachedPage {
 }
 
 let toolkit: VerovioToolkit | null = null;
+/** Подсветка режима практики: переживает перерисовку страниц (refresh после каждой вставки SVG). */
+const practice = createPracticeView();
 let measureCount = 0;
 /** Номер и размер каждого такта: для подписей строк и чтобы не повторять размер в начале страницы. */
 let measureInfos: MeasureInfo[] = [];
@@ -147,6 +151,7 @@ function show(page: number) {
   const domStarted = performance.now();
   const range = pageRange(page, measureCount, perScreen);
   const heightPx = placePage(entry.svg, Math.sign(page - currentPage), range.first);
+  practice.refresh();
   const domMs = Math.round(performance.now() - domStarted);
 
   currentPage = page;
@@ -467,6 +472,7 @@ function renderLine(index: number): { wasDrawn: boolean; entry: CachedPage | nul
   el.style.height = `${heightPx}px`; // фиксируем: после освобождения SVG высота остаётся
   el.dataset.drawn = '1';
   delete el.dataset.evicted;
+  practice.refresh();
   // Строка выше экрана выросла или уменьшилась: сдвигаем прокрутку, чтобы ноты на экране не прыгали.
   if (before > 0 && el.offsetTop + before <= window.scrollY) window.scrollBy(0, heightPx - before);
   retuneEstimates();
@@ -807,6 +813,7 @@ function drawChunk(r: Ribbon, index: number): { layoutMs: number; svgMs: number 
   });
   addBarNumbers(chunk, r.staffTop - parseFloat(chunk.el.style.top || '0'));
   chunk.drawn = true;
+  practice.refresh();
   return timings;
 }
 
@@ -1120,8 +1127,15 @@ function handle(message: HostToViewMessage) {
     case 'load': {
       const tk = requireToolkit();
       const loadStarted = performance.now();
+      tk.setOptions(PRACTICE_LOAD_OPTIONS);
       if (!tk.loadData(prepareMusicXml(message.musicXml))) throw new Error('Verovio не смог загрузить MusicXML');
       const measures = readMeasures(message.musicXml);
+      practice.clear();
+      // Индекс для практики — до раскладки: после выбора тактов timemap Verovio неполный (practice-score.ts).
+      const practiceStarted = performance.now();
+      const index = message.practice ? readPracticeIndex(tk, measures) : null;
+      const practiceMs = Math.round(performance.now() - practiceStarted);
+      practice.setMeasureIds(index?.measureIds ?? []);
       measureInfos = measures;
       measureCount = measures.length;
       metrics = undefined;
@@ -1131,6 +1145,7 @@ function handle(message: HostToViewMessage) {
       resetView();
       if (layout) layoutFor(tk, layout);
       post({ type: 'loaded', measureCount, measures, loadMs: Math.round(performance.now() - loadStarted) });
+      if (index) post({ type: 'practiceScore', score: index.score, ms: practiceMs });
       return;
     }
     case 'setLayout': {
@@ -1155,6 +1170,7 @@ function handle(message: HostToViewMessage) {
       cache.clear();
       resetView();
       document.documentElement.dataset.mode = layout.mode;
+      practice.setReduceMotion(layout.reduceMotion);
       layoutFor(tk, layout);
       return;
     }
@@ -1189,12 +1205,35 @@ function handle(message: HostToViewMessage) {
       }
       return;
     }
+    case 'setPractice':
+      practice.setOn(message.on);
+      return;
+    case 'practiceCursor':
+      practice.cursor(message.ids, message.taken);
+      return;
+    case 'practiceHit':
+      practice.hit(message.ids);
+      return;
+    case 'practiceMiss':
+      practice.miss(message.ids, message.ghost);
+      return;
+    case 'practiceClear':
+      practice.clear();
+      return;
     default:
       throw new Error(`Not implemented: ${message.type}`);
   }
 }
 
 installFonts();
+installPracticeStyles();
+
+// Режим практики: тап по нотам — такт и нота под пальцем; куда ставить курсор, решает экран.
+document.addEventListener('click', (e) => {
+  if (!practice.isOn()) return;
+  const hit = practice.hitTest(e.clientX, e.clientY);
+  if (hit) post({ type: 'tap', ...hit });
+});
 
 // Очередь начинается с загрузки WASM: сообщения, пришедшие раньше, ждут её конца и идут строго по порядку.
 let queue: Promise<void> = createVerovioModule()

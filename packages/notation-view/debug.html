@@ -14,6 +14,8 @@
       input { width: 80px; border-radius: 8px; }
       #info { font-weight: 700; min-width: 220px; }
       #card { max-width: 926px; background: #fff; border-radius: 28px; padding: 16px 0; box-shadow: 0 1px 8px rgba(15, 25, 50, 0.1); overflow: hidden; }
+      .hint { color: #4a5570; font-size: 12px; }
+      #practice-info { font-weight: 700; }
       #log { margin-top: 12px; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #4a5570; max-height: 260px; overflow: auto; }
     </style>
     <style>
@@ -54,6 +56,11 @@
       <button id="next">›</button>
       <label>ширина, px <input id="width" type="number" value="732" min="200" max="926" step="10" /></label>
       <label>scale <input id="scale" type="number" value="50" min="10" max="100" step="2" /></label>
+      <button id="practice">практика</button>
+    </div>
+    <div class="bar" id="practice-bar" hidden>
+      <span id="practice-info"></span>
+      <span class="hint">клавиши: a w s e d f t g y h u j k — до…до (z / x — октава), пробел — верно, q — ошибка, r — заново, тап по нотам — переход</span>
     </div>
     <div class="bar"><span id="info">загрузка Verovio…</span></div>
     <div id="card"><div id="score"></div></div>
