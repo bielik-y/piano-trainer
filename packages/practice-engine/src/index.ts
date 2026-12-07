@@ -6,6 +6,8 @@
 import type { Hands, MeasureRange, PracticeScore } from '@piano/score-core';
 
 export * from './midi';
+export * from './pitch';
+export * from './wait';
 
 // --- Ввод ---
 
