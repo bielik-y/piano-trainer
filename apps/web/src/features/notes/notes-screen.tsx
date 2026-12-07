@@ -482,7 +482,14 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
           <div className={s.vFoot} style={{ bottom: insets.bottom + 8 }}>
             <ProgressBar value={fraction} label="Положение в пьесе" />
             {practice ? (
-              <span className={cx(s.fades, panelOpen && s.hidden)}>{restartButton(50)}</span>
+              <span className={cx(practiceStyles.footButtons, s.fades, panelOpen && s.hidden)}>
+                {import.meta.env.DEV ? (
+                  <RoundButton label="Экранная клавиатура (разработка)" onClick={openKeyboard}>
+                    <PianoIcon size={20} />
+                  </RoundButton>
+                ) : null}
+                {restartButton(50)}
+              </span>
             ) : (
               <>
                 <RoundButton label="Назад" size={50} disabled={!canPrev} onClick={goPrev} className={cx(s.fades, panelOpen && s.hidden)}>
@@ -581,7 +588,8 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
         <DevKeyboard
           expected={status?.expected ?? []}
           onClose={() => setKeyboardOpen(false)}
-          style={{ left, width: Math.min(areaWidth, 560), bottom: insets.bottom + 8 }}
+          // Вертикально — над нижними кнопками, чтобы «Заново» оставалась под рукой.
+          style={{ left, width: Math.min(areaWidth, 560), bottom: insets.bottom + 8 + (vertical ? 64 + 8 : 0) }}
         />
       ) : null}
 

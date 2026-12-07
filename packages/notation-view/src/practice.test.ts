@@ -109,6 +109,25 @@ describe('createPracticeView', () => {
     expect(document.documentElement.classList.contains('practice')).toBe(false);
   });
 
+  it('«Уменьшение движения»: класс на документе, стили выключают дрожание и переходы, призрак без угасания', () => {
+    installPracticeStyles();
+    const css = document.getElementById('pc-styles')!.textContent!;
+    view.setReduceMotion(true);
+    expect(document.documentElement.classList.contains('pc-reduce')).toBe(true);
+    expect(css).toContain('html.pc-reduce #score g.note { transition: none !important; animation: none !important; }');
+    expect(css).toMatch(/html\.pc-reduce \.pc-band, html\.pc-reduce \.pc-band > i,/);
+    expect(css).toContain('html.pc-reduce .pc-ghost { opacity: .5; }');
+    // Сама логика та же: ошибка красит и снимается по таймеру.
+    view.cursor(['n1'], []);
+    view.miss(['n1'], { nearId: 'n1', steps: 1 });
+    expect(cls('n1')).toEqual(['pc-bad']);
+    vi.advanceTimersByTime(MISS_MS + 10);
+    expect(cls('n1')).toEqual(['pc-cur']);
+    expect(document.querySelector('.pc-ghost')).toBeNull();
+    view.setReduceMotion(false);
+    expect(document.documentElement.classList.contains('pc-reduce')).toBe(false);
+  });
+
   it('выключенный режим ничего не красит', () => {
     view.setOn(false);
     view.cursor(['n1'], []);
