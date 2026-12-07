@@ -14,12 +14,18 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useParams } from 'react-router';
 
 import { useGoBack } from '@/app/navigation';
+import { usePracticeHands } from '@/features/practice/hands';
+import { DevKeyboard, PracticePlaques } from '@/features/practice/practice-parts';
+import practiceStyles from '@/features/practice/practice.module.css';
+import { useWaitSession } from '@/features/practice/use-wait-session';
 import { requestErrorText } from '@/features/library/errors';
 import { usePieces } from '@/features/library/queries';
 import { useReducedMotion } from '@/hooks/use-media';
 import { useTitle } from '@/hooks/use-title';
 import { useViewport } from '@/hooks/use-viewport';
 import { useKeepAwake } from '@/services/keep-awake';
+import { instrument, useInstrument } from '@/services/midi/instrument';
+import { VIRTUAL_DEVICE } from '@/services/midi/virtual';
 import { NotationFrame, type NotationHandle, type ViewToHostMessage } from '@/services/notation/notation-frame';
 import {
   ArrowDownIcon,
@@ -31,7 +37,9 @@ import {
   DoubleChevronRightIcon,
   NextButton,
   NextIcon,
+  PianoIcon,
   ProgressBar,
+  RestartIcon,
   RoundButton,
   SettingsIcon,
   Sheet,
@@ -40,6 +48,7 @@ import {
 } from '@/ui';
 
 import s from './notes.module.css';
+import { readPosition, savePosition } from './position';
 import { ProgressScrub, SCRUB_HEIGHT } from './progress-scrub';
 import { useScoreXml } from './queries';
 import { SettingsPanel } from './settings-panel';
@@ -64,19 +73,27 @@ const TOP_GAP = 16;
  * Ориентация — по повороту телефона. Экран не гаснет, пока открыты ноты.
  */
 export function NotesScreen() {
+  return <NotesRoute practice={false} />;
+}
+
+/**
+ * Экран нот в режиме чтения или игры («Учить», docs/PRACTICE_WAIT_PLAN.md): ноты, раскладка, перемотка и настройки
+ * общие; в игре — курсор-колонка, плашки состояния, «Заново» вместо листания, старт с места в нотах.
+ */
+export function NotesRoute({ practice }: { practice: boolean }) {
   const { id = '' } = useParams();
   const [attempt, setAttempt] = useState(0);
   useKeepAwake();
   // key заставляет экран пройти путь заново: «Повторить» перезапускает и iframe, и запрос.
-  return <NotesContent key={attempt} pieceId={id} onRetry={() => setAttempt((n) => n + 1)} />;
+  return <NotesContent key={attempt} pieceId={id} practice={practice} onRetry={() => setAttempt((n) => n + 1)} />;
 }
 
-function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => void }) {
+function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practice: boolean; onRetry: () => void }) {
   const { width, height, insets } = useViewport();
   const goBack = useGoBack(`/piece/${pieceId}`);
   const pieces = usePieces();
   const piece = pieces.data?.find((p) => p.id === pieceId);
-  useTitle(piece ? `${piece.title} — ноты` : 'Ноты');
+  useTitle(piece ? `${piece.title} — ${practice ? 'учить' : 'ноты'}` : practice ? 'Учить' : 'Ноты');
   const score = useScoreXml(pieceId);
   const { settings, update } = useNotesSettings();
   const reduceMotion = useReducedMotion();
@@ -102,7 +119,14 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   const widthPx = Math.floor(areaWidth);
 
   const xml = score.data;
-  const { perScreen: density, flip } = settings;
+  const { perScreen: density } = settings;
+  // В игре только страницы (и колонка строк вертикально): за курсором лента пока не следит.
+  const flip: Flip = practice ? 'pages' : settings.flip;
+  // Игра начинается с места, где остановились в нотах (решение 1 плана); «Заново» ведёт туда же.
+  const [startMeasure] = useState(() => (practice ? readPosition(pieceId) : 0));
+  const { hands, setHands } = usePracticeHands();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const connection = useInstrument((st) => st.state);
   const mode = viewModeFor(orientation, flip);
   // pages и column: номера страниц и шапку считает сам экран. ribbon: из сообщений position бандла.
   const pagesLike = mode === 'pages' || mode === 'column';
@@ -132,13 +156,17 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
           : null;
   const headerInfo = range && measures ? headerFor(range, measures) : null;
   const firstNow = useRef(0);
-  if (range) firstNow.current = range.first;
+  const lastNow = useRef(-1);
+  if (range) {
+    firstNow.current = range.first;
+    lastNow.current = range.last;
+  }
 
   // MusicXML → бандл; NotationFrame держит сообщения до ready.
   useEffect(() => {
     if (!xml) return;
-    notation.current?.post({ type: 'load', musicXml: xml });
-  }, [xml]);
+    notation.current?.post({ type: 'load', musicXml: xml, practice });
+  }, [xml, practice]);
 
   // Куда идти, шлём только когда выбрал сам экран: кнопки, тап, «Перейти к такту», смена раскладки.
   // Прокрутку пальцем (колонка строк, лента) ведёт бандл и сообщает position; обратно её не отправляем.
@@ -171,6 +199,19 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
     if (measures) setPage(pageForMeasure(index, measures.length, perScreen));
     setJump((n) => n + 1);
   };
+  const navigateNow = useRef(navigateToMeasure);
+  navigateNow.current = navigateToMeasure;
+
+  const session = useWaitSession({
+    enabled: practice,
+    post: (message) => notation.current?.post(message),
+    // Курсор ушёл за край экрана — листаем к его такту (автоперелистывание).
+    showMeasure: (index) => {
+      if (index < firstNow.current || index > lastNow.current) navigateNow.current(index);
+    },
+    startMeasure,
+    hands,
+  });
 
   // «Лента»: нажатие на кнопку сдвигает ноты на такт, удержание плавно двигает их, пока палец на кнопке.
   // Пока кнопка зажата, бандл получает «держу» каждые 100 мс; без них он сам тормозит (касание оборвалось).
@@ -228,13 +269,23 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
 
   const onMessage = (message: ViewToHostMessage) => {
     switch (message.type) {
-      case 'loaded':
+      case 'loaded': {
         setMeasures(message.measures);
-        setPage(0);
+        const start = Math.min(startMeasure, Math.max(0, message.measures.length - 1));
+        setPage(pageForMeasure(start, message.measures.length, perScreen));
+        if (start > 0) anchor.current = start;
         setPos(null);
+        break;
+      }
+      case 'practiceScore':
+        session.begin(message.score);
+        break;
+      case 'tap':
+        session.tap(message.measureIndex, message.noteId);
         break;
       case 'position':
         setPos(message);
+        if (!practice) savePosition(pieceId, message.firstMeasure);
         // Колонка двигается без нас (прокрутка пальцем): подтягиваем страницу.
         if (modeNow.current === 'column') setPage(message.page);
         break;
@@ -301,12 +352,26 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   const webHeight = fillsArea ? areaHeight : Math.max(1, Math.min(contentHeight || areaHeight, areaHeight));
   const overflow = mode === 'pages' && contentHeight > areaHeight + 2;
   const webTop = fillsArea ? 0 : Math.max(0, (areaHeight - webHeight) / 2);
-  const tappable = mode === 'pages' && !overflow && !loading && !error;
+  // В игре тап по нотам — переход к такту: его ловит сам бандл нот (сообщение tap), а не зона листания.
+  const tappable = !practice && mode === 'pages' && !overflow && !loading && !error;
 
   const total = measures?.[measures.length - 1]?.number ?? '—';
   const fraction = range && measures?.length ? (range.last + 1) / measures.length : 0;
   const ts = headerInfo?.timeSig;
   const tempo = piece?.tempoBpm ? `♩ ${piece.tempoBpm}` : null;
+
+  const status = session.status;
+  const practicePlaques = practice ? <PracticePlaques status={status} hands={hands} measures={measures} compact={vertical} /> : null;
+  const seek = practice ? session.seekMeasure : navigateToMeasure;
+  const restartButton = (size: 50 | 52) => (
+    <RoundButton label="Заново: с такта, с которого начали" size={size} onClick={session.restart} disabled={!status}>
+      <RestartIcon size={22} />
+    </RoundButton>
+  );
+  const openKeyboard = () => {
+    if (connection !== 'connected') void instrument.connect(VIRTUAL_DEVICE);
+    setKeyboardOpen(true);
+  };
 
   const plaques = (
     <>
@@ -369,9 +434,10 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
       onShowTitle={(showTitle) => update({ showTitle })}
       current={headerInfo ? headerInfo.label.toLowerCase() : null}
       onGoTo={(index) => {
-        navigateToMeasure(index);
+        seek(index);
         setPanelOpen(false);
       }}
+      practice={practice ? { hands, onHands: setHands } : undefined}
     />
   );
 
@@ -386,7 +452,7 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
   });
 
   return (
-    <main className={s.screen} aria-label={piece ? `Ноты: ${piece.title}` : 'Ноты'}>
+    <main className={s.screen} aria-label={piece ? `${practice ? 'Учить' : 'Ноты'}: ${piece.title}` : practice ? 'Учить' : 'Ноты'}>
       {notes}
 
       {vertical ? (
@@ -411,15 +477,22 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
           </div>
           <div className={s.row} style={{ left: 16, top: insets.top + 68 }}>
             {plaques}
+            {practicePlaques}
           </div>
           <div className={s.vFoot} style={{ bottom: insets.bottom + 8 }}>
             <ProgressBar value={fraction} label="Положение в пьесе" />
-            <RoundButton label="Назад" size={50} disabled={!canPrev} onClick={goPrev} className={cx(s.fades, panelOpen && s.hidden)}>
-              <ChevronUpIcon size={20} />
-            </RoundButton>
-            <NextButton label="Дальше" disabled={!canNext} onClick={goNext} className={cx(s.fades, panelOpen && s.hidden)}>
-              <ArrowDownIcon size={26} />
-            </NextButton>
+            {practice ? (
+              <span className={cx(s.fades, panelOpen && s.hidden)}>{restartButton(50)}</span>
+            ) : (
+              <>
+                <RoundButton label="Назад" size={50} disabled={!canPrev} onClick={goPrev} className={cx(s.fades, panelOpen && s.hidden)}>
+                  <ChevronUpIcon size={20} />
+                </RoundButton>
+                <NextButton label="Дальше" disabled={!canNext} onClick={goNext} className={cx(s.fades, panelOpen && s.hidden)}>
+                  <ArrowDownIcon size={26} />
+                </NextButton>
+              </>
+            )}
           </div>
         </>
       ) : (
@@ -430,6 +503,7 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
             </RoundButton>
             {settings.showTitle && piece ? <span className={s.hTitle}>{piece.title}</span> : null}
             {plaques}
+            {practicePlaques}
           </div>
           {/* Полоска — перемотка: зона нажатия выше полоски, сама полоска на месте макета. */}
           <div className={s.scrubWrap} style={{ left, width: areaWidth, bottom: insets.bottom + 12 + 1.5 - SCRUB_HEIGHT / 2 }}>
@@ -437,8 +511,16 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
               fraction={fraction}
               count={measures?.length ?? 0}
               labelFor={(i) => measures?.[i]?.number ?? String(i + 1)}
-              onSeek={navigateToMeasure}
-              onStep={(d) => (mode === 'ribbon' ? stepBar(d) : d > 0 ? goNext() : goPrev())}
+              onSeek={seek}
+              onStep={(d) =>
+                practice
+                  ? session.seekMeasure(Math.min(Math.max((status?.measure ?? 0) + d, 0), Math.max((measures?.length ?? 1) - 1, 0)))
+                  : mode === 'ribbon'
+                    ? stepBar(d)
+                    : d > 0
+                      ? goNext()
+                      : goPrev()
+              }
               valueText={range && measures ? `Такты ${measures[range.first]?.number ?? ''}–${measures[range.last]?.number ?? ''} из ${total}` : 'Ноты загружаются'}
             />
           </div>
@@ -447,7 +529,16 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
             <RoundButton label="Настройки нот" onClick={() => setPanelOpen(true)}>
               <SettingsIcon size={20} />
             </RoundButton>
-            {mode === 'ribbon' ? (
+            {practice ? (
+              <div className={practiceStyles.middle}>
+                {import.meta.env.DEV ? (
+                  <RoundButton label="Экранная клавиатура (разработка)" onClick={openKeyboard}>
+                    <PianoIcon size={20} />
+                  </RoundButton>
+                ) : null}
+                {restartButton(52)}
+              </div>
+            ) : mode === 'ribbon' ? (
               <>
                 {/* Место под «К началу» занято всегда: её появление не сдвигает нижние кнопки. */}
                 <div className={s.homeSlot}>
@@ -485,6 +576,14 @@ function NotesContent({ pieceId, onRetry }: { pieceId: string; onRetry: () => vo
           </div>
         </>
       )}
+
+      {practice && keyboardOpen ? (
+        <DevKeyboard
+          expected={status?.expected ?? []}
+          onClose={() => setKeyboardOpen(false)}
+          style={{ left, width: Math.min(areaWidth, 560), bottom: insets.bottom + 8 }}
+        />
+      ) : null}
 
       {vertical ? (
         <Sheet open={panelOpen} onClose={() => setPanelOpen(false)} label="Настройки нот" bodyClassName={s.sheetBody}>

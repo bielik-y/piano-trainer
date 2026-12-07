@@ -1,4 +1,4 @@
-import { applyInputEvents, EMPTY_KEYBOARD, releaseAll, type KeyboardState } from '@piano/practice-engine';
+import { applyInputEvents, EMPTY_KEYBOARD, releaseAll, type InputEvent, type KeyboardState } from '@piano/practice-engine';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { storage } from '../storage';
@@ -103,13 +103,29 @@ export const instrument = {
   },
 };
 
+const inputListeners = new Set<(events: readonly InputEvent[]) => void>();
+
+/**
+ * События подключённого инструмента (нажатия, отпускания, педаль) — пачками, как их отдаёт устройство,
+ * без React: для режима игры (docs/PRACTICE_WAIT_PLAN.md §3, решение 9). Возвращает отписку.
+ */
+export function subscribeInput(listener: (events: readonly InputEvent[]) => void): () => void {
+  startInstrument();
+  inputListeners.add(listener);
+  return () => inputListeners.delete(listener);
+}
+
 let started = false;
 /** Подписки на устройства — один раз на запуск приложения. */
 function startInstrument() {
   if (started) return;
   started = true;
   for (const input of [webMidi, virtualInput]) {
-    input?.subscribe((events) => setState((s) => ({ keyboard: applyInputEvents(s.keyboard, events) })));
+    input?.subscribe((events) => {
+      // Сначала практика: путь «клавиша → подсветка» не ждёт перерисовки экрана.
+      for (const listener of inputListeners) listener(events);
+      setState((s) => ({ keyboard: applyInputEvents(s.keyboard, events) }));
+    });
     input?.onDevicesChanged(() => void instrument.refresh());
   }
   webMidi.onConnectionLost((deviceId) => {

@@ -102,6 +102,14 @@ export const ToStartIcon = (p: IconProps) => (
   </Stroke>
 );
 
+/** «Заново» в режиме игры: круговая стрелка (холст, «Ожидание — демо»). */
+export const RestartIcon = (p: IconProps) => (
+  <Stroke strokeWidth={1.9} {...p}>
+    <path d="M4 12a8 8 0 1 0 2.4-5.7" />
+    <path d="M4 4v4.5h4.5" />
+  </Stroke>
+);
+
 /** Настройки нот: два ползунка. */
 export const SettingsIcon = (p: IconProps) => (
   <Stroke {...p}>

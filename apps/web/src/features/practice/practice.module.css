@@ -1,0 +1,78 @@
+/* Режим игры поверх экрана нот (холст, страница «Экран нот», раздел «Режим ожидания»). */
+
+/* Точка на плашке состояния: синяя — ждём ноту, серая — после перехода (без зачёта), зелёная — пройдено. */
+.dot {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 0 3px rgba(30, 79, 216, 0.16);
+}
+.free {
+  background: var(--ink3);
+  box-shadow: 0 0 0 3px rgba(60, 50, 35, 0.12);
+}
+.done {
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(35, 149, 90, 0.18);
+}
+.lost {
+  background: var(--red);
+  box-shadow: 0 0 0 3px rgba(200, 40, 59, 0.16);
+}
+.jump {
+  animation: plaque-in 0.35s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+@keyframes plaque-in {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Плашка «Пианино не подключено» — ссылка на экран «Инструмент». */
+.link {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* Колонка справа: «Заново» посередине между настройками и низом. */
+.middle {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Экранная клавиатура (только dev-сборка): поверх низа экрана, на две октавы вокруг ожидаемых нот. */
+.keys {
+  position: absolute;
+  z-index: 6;
+  padding: 10px 12px 12px;
+  border-radius: 22px;
+  background: var(--bg);
+  box-shadow: 0 -8px 30px rgba(120, 105, 85, 0.25);
+}
+.keysHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+/* Ниже, чем на экране «Инструмент»: клавиатура лежит поверх нот и не должна закрывать нижний нотоносец целиком. */
+.keys [role='group'] {
+  height: 72px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jump {
+    animation: none;
+  }
+}

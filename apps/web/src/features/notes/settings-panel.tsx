@@ -1,6 +1,7 @@
-import type { MeasureInfo } from '@piano/score-core';
+import type { Hands, MeasureInfo } from '@piano/score-core';
 import { resolveMeasureInput, type Density, type Flip } from '@piano/notation-view/paging';
 
+import { HANDS_OPTIONS } from '@/features/practice/hands';
 import { GoToField, Hint, Segmented, ToggleRow } from '@/ui';
 
 import s from './notes.module.css';
@@ -19,6 +20,8 @@ type Props = {
   current: string | null;
   /** Перейти к такту (индекс с 0); панель после этого закрывает экран. */
   onGoTo: (index: number) => void;
+  /** Режим игры: выбор рук вместо листания (в игре — только страницы). */
+  practice?: { hands: Hands; onHands: (value: Hands) => void };
 };
 
 const DENSITY = [1, 2, 3].map((v) => ({ value: v as Density, label: String(v) }));
@@ -59,7 +62,14 @@ export function SettingsPanel(p: Props) {
         <Segmented label="Тактов на экране" options={DENSITY} value={p.density} onChange={p.onDensity} />
         {ribbon ? <Hint>В ленте это плотность нот: чем больше тактов на экране, тем теснее.</Hint> : null}
       </div>
-      {p.vertical ? null : (
+      {p.practice ? (
+        <div>
+          <div className={`caps-notes ${s.settingsLabel}`}>Руки</div>
+          <Segmented label="Руки" options={HANDS_OPTIONS} value={p.practice.hands} onChange={p.practice.onHands} />
+          <Hint>Ждём ноты только выбранных рук. Смена рук начинает попытку заново с текущего такта.</Hint>
+        </div>
+      ) : null}
+      {p.vertical || p.practice ? null : (
         <div>
           <div className={`caps-notes ${s.settingsLabel}`}>Листание</div>
           <Segmented label="Листание" options={FLIP} value={p.flip} onChange={p.onFlip} />

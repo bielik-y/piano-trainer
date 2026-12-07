@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import { InstrumentScreen, ProfileScreen } from '@/features/instrument/instrument-screens';
 import { PieceSheetRoute } from '@/features/library/piece-sheet';
 import { NotesScreen } from '@/features/notes/notes-screen';
+import { PracticeScreen } from '@/features/practice/practice-screen';
 import { LibraryScreen } from '@/routes/library';
 
 import { ErrorScreen } from './error-screen';
@@ -41,17 +42,8 @@ export const routes: RouteObject[] = [
         path: 'piece/:id/notes',
         element: <NotesScreen />,
       },
-      {
-        path: 'piece/:id/practice',
-        element: (
-          <PlaceholderScreen
-            title="Практика"
-            text="Режим ожидания и режим в темпе, подсветка нот, метроном, прослушивание."
-            phase="Фаза 4: режим игры через MIDI"
-            back="/"
-          />
-        ),
-      },
+      // «Учить»: режим ожидания поверх экрана нот (docs/PRACTICE_WAIT_PLAN.md).
+      { path: 'piece/:id/practice', element: <PracticeScreen /> },
       {
         path: 'lesson',
         element: (
