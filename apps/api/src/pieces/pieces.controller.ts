@@ -30,9 +30,8 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { CreatePieceFromOmr, UpdatePiece, type Piece, type PieceList } from '@piano/contracts';
-import { ApiException } from '../common/api-exception.js';
-import type { DeviceRecord } from '../devices/device-repository.js';
-import { CurrentDevice, DeviceGuard } from '../devices/device.guard.js';
+import { parse } from '../common/parse.js';
+import { CurrentUser, UserGuard, type RequestUser } from '../devices/device.guard.js';
 import { schemaRef } from '../swagger.js';
 import { PiecesService } from './pieces.service.js';
 
@@ -46,19 +45,11 @@ const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
-/** Тело или query по схеме контракта; ошибка — 400 invalid_request с полем и причиной. */
-function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
-  const result = schema.safeParse(value ?? {});
-  if (result.success) return result.data;
-  const issue = result.error.issues[0]!;
-  const field = issue.path.join('.') || 'тело запроса';
-  throw new ApiException(HttpStatus.BAD_REQUEST, 'invalid_request', `${field}: ${issue.message}`);
-}
-
 @ApiTags('pieces')
 @ApiBearerAuth()
 @ApiResponse({ status: 401, description: 'unauthorized — нет токена устройства', ...ERROR })
-@UseGuards(DeviceGuard)
+@ApiResponse({ status: 403, description: 'login_required — не выполнен вход по почте', ...ERROR })
+@UseGuards(UserGuard)
 @Controller('pieces')
 export class PiecesController {
   constructor(@Inject(PiecesService) private readonly pieces: PiecesService) {}
@@ -79,21 +70,18 @@ export class PiecesController {
   @ApiResponse({ status: 404, description: 'Задачи нет', ...ERROR })
   @ApiResponse({ status: 409, description: 'result_not_ready', ...ERROR })
   async createFromOmr(
-    @CurrentDevice() device: DeviceRecord,
+    @CurrentUser() user: RequestUser,
     @Body() body: unknown,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<Piece> {
-    const { piece, created } = await this.pieces.createFromOmr(
-      device.id,
-      parse(CreatePieceFromOmr, body),
-    );
+    const { piece, created } = await this.pieces.createFromOmr(user, parse(CreatePieceFromOmr, body));
     reply.status(created ? HttpStatus.CREATED : HttpStatus.OK);
     return piece;
   }
 
   @Get()
   @ApiOperation({
-    summary: 'Пьесы устройства',
+    summary: 'Пьесы пользователя',
     description:
       'Порядок — по возрастанию updatedAt. Без updatedSince — только неудалённые. ' +
       '**Синхронизация кэша**: передайте updatedSince = serverTime прошлого ответа — придут ' +
@@ -110,8 +98,8 @@ export class PiecesController {
   @ApiQuery({ name: 'limit', required: false, schema: { type: 'integer', default: 50 } })
   @ApiOkResponse({ schema: schemaRef('PieceList') })
   @ApiResponse({ status: 400, description: 'invalid_request', ...ERROR })
-  list(@CurrentDevice() device: DeviceRecord, @Query() query: unknown): PieceList {
-    return this.pieces.list(device.id, parse(ListQuery, query));
+  list(@CurrentUser() user: RequestUser, @Query() query: unknown): PieceList {
+    return this.pieces.list(user.userId, parse(ListQuery, query));
   }
 
   @Get(':id')
@@ -119,8 +107,8 @@ export class PiecesController {
   @ApiOperation({ summary: 'Пьеса' })
   @ApiOkResponse({ schema: schemaRef('Piece') })
   @ApiResponse({ status: 404, ...ERROR })
-  get(@CurrentDevice() device: DeviceRecord, @Param('id') id: string): Piece {
-    return this.pieces.get(device.id, id);
+  get(@CurrentUser() user: RequestUser, @Param('id') id: string): Piece {
+    return this.pieces.get(user.userId, id);
   }
 
   @Patch(':id')
@@ -136,11 +124,11 @@ export class PiecesController {
   @ApiResponse({ status: 400, description: 'invalid_request', ...ERROR })
   @ApiResponse({ status: 404, ...ERROR })
   update(
-    @CurrentDevice() device: DeviceRecord,
+    @CurrentUser() user: RequestUser,
     @Param('id') id: string,
     @Body() body: unknown,
   ): Piece {
-    return this.pieces.update(device.id, id, parse(UpdatePiece, body));
+    return this.pieces.update(user.userId, id, parse(UpdatePiece, body));
   }
 
   @Post(':id/opened')
@@ -154,8 +142,8 @@ export class PiecesController {
   })
   @ApiOkResponse({ schema: schemaRef('Piece') })
   @ApiResponse({ status: 404, ...ERROR })
-  opened(@CurrentDevice() device: DeviceRecord, @Param('id') id: string): Piece {
-    return this.pieces.markOpened(device.id, id);
+  opened(@CurrentUser() user: RequestUser, @Param('id') id: string): Piece {
+    return this.pieces.markOpened(user.userId, id);
   }
 
   @Delete(':id')
@@ -169,8 +157,8 @@ export class PiecesController {
   })
   @ApiNoContentResponse()
   @ApiResponse({ status: 404, ...ERROR })
-  remove(@CurrentDevice() device: DeviceRecord, @Param('id') id: string): void {
-    this.pieces.remove(device.id, id);
+  remove(@CurrentUser() user: RequestUser, @Param('id') id: string): void {
+    this.pieces.remove(user.userId, id);
   }
 
   @Get(':id/score.musicxml')
@@ -184,12 +172,12 @@ export class PiecesController {
   @ApiResponse({ status: 304, description: 'Файл не изменился' })
   @ApiResponse({ status: 404, ...ERROR })
   async score(
-    @CurrentDevice() device: DeviceRecord,
+    @CurrentUser() user: RequestUser,
     @Param('id') id: string,
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StreamableFile | undefined> {
-    const file = await this.pieces.score(device.id, id);
+    const file = await this.pieces.score(user.userId, id);
     reply.header('ETag', file.etag).header('Cache-Control', 'private, no-cache');
     if (req.headers['if-none-match'] === file.etag) {
       file.stream.destroy();

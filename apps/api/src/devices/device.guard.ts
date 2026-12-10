@@ -43,6 +43,41 @@ export class DeviceGuard implements CanActivate {
   }
 }
 
+/** Кто делает запрос под UserGuard: пользователь и устройство, с которого он вошёл. */
+export interface RequestUser {
+  userId: string;
+  deviceId: string;
+}
+
+/**
+ * Как DeviceGuard, но ещё требует вход по почте. Без входа — 403 login_required (не 401: на 401
+ * приложение считает токен потерянным и регистрирует устройство заново).
+ */
+@Injectable()
+export class UserGuard implements CanActivate {
+  constructor(@Inject(DeviceGuard) private readonly deviceGuard: DeviceGuard) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    this.deviceGuard.canActivate(context);
+    const device = context.switchToHttp().getRequest<FastifyRequest>().device;
+    if (!device?.userId) {
+      throw new ApiException(
+        HttpStatus.FORBIDDEN,
+        'login_required',
+        'Нужен вход по почте: POST /v1/auth/code, затем POST /v1/auth/verify',
+      );
+    }
+    return true;
+  }
+}
+
+/** Пользователь текущего запроса. Только в обработчиках под UserGuard. */
+export const CurrentUser = createParamDecorator((_: unknown, context: ExecutionContext) => {
+  const device = context.switchToHttp().getRequest<FastifyRequest>().device;
+  if (!device?.userId) throw new Error('CurrentUser без UserGuard');
+  return { userId: device.userId, deviceId: device.id } satisfies RequestUser;
+});
+
 /** Устройство текущего запроса. Только в обработчиках под DeviceGuard. */
 export const CurrentDevice = createParamDecorator((_: unknown, context: ExecutionContext) => {
   const device = context.switchToHttp().getRequest<FastifyRequest>().device;

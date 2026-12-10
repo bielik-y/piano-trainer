@@ -11,6 +11,7 @@ import {
   finishJob,
   multipart,
   registerDevice,
+  signIn,
   type TestApp,
 } from './helpers.js';
 
@@ -22,7 +23,7 @@ describe('Библиотека (e2e)', () => {
   beforeEach(async () => {
     t = await createTestApp();
     app = t.app;
-    auth = await registerDevice(app);
+    auth = await signIn(app);
   });
 
   afterEach(async () => {
@@ -176,7 +177,7 @@ describe('Библиотека (e2e)', () => {
     });
 
     it('чужая задача — 404', async () => {
-      const other = await registerDevice(app);
+      const other = await signIn(app, 'other@test.ru');
       const jobId = await recognizedJob('done', null, TEST_REPORT, other);
       const res = await request('POST', '/v1/pieces/from-omr', { jobId });
       expect(res.statusCode).toBe(404);
@@ -232,9 +233,9 @@ describe('Библиотека (e2e)', () => {
     expect(again.json().openedAt).toBe(openedAt);
   });
 
-  it('пьесы другого устройства не видны', async () => {
+  it('пьесы другого пользователя не видны, без входа — 403', async () => {
     const piece = await addPiece();
-    const other = await registerDevice(app);
+    const other = await signIn(app, 'other@test.ru');
     for (const [method, url] of [
       ['GET', `/v1/pieces/${piece.id}`],
       ['GET', `/v1/pieces/${piece.id}/score.musicxml`],
@@ -245,6 +246,16 @@ describe('Библиотека (e2e)', () => {
     const list = await request('GET', '/v1/pieces', undefined, other);
     expect(list.json().items).toEqual([]);
     expect((await request('GET', '/v1/pieces', undefined, {})).statusCode).toBe(401);
+    const anonymous = await request('GET', '/v1/pieces', undefined, await registerDevice(app));
+    expect(anonymous.statusCode).toBe(403);
+    expect(anonymous.json().code).toBe('login_required');
+  });
+
+  it('пьесы общие для всех устройств пользователя', async () => {
+    const piece = await addPiece();
+    const phone = await signIn(app);
+    const list = await request('GET', '/v1/pieces', undefined, phone);
+    expect(list.json().items.map((p: Piece) => p.id)).toEqual([piece.id]);
   });
 
   describe('GET /v1/pieces', () => {

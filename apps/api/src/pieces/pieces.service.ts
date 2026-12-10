@@ -2,6 +2,7 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { Piece, type CreatePieceFromOmr, type PieceList, type UpdatePiece } from '@piano/contracts';
 import { ApiException, notFound } from '../common/api-exception.js';
 import { uuidv7 } from '../common/uuid.js';
+import type { RequestUser } from '../devices/device.guard.js';
 import { OmrService } from '../omr/omr.service.js';
 import { FileStorage, PIECE_FILES } from '../storage/file-storage.js';
 import { PieceRepository, type PieceQuery, type PieceRecord } from './piece-repository.js';
@@ -34,10 +35,10 @@ export class PiecesService {
    * возвращает уже созданную пьесу (удалённую — восстанавливает), created = false.
    */
   async createFromOmr(
-    deviceId: string,
+    { userId, deviceId }: RequestUser,
     body: CreatePieceFromOmr,
   ): Promise<{ piece: Piece; created: boolean }> {
-    const existing = this.existingForJob(deviceId, body.jobId);
+    const existing = this.existingForJob(userId, body.jobId);
     if (existing) return { piece: existing, created: false };
 
     const { report, hue, musicXml } = await this.omr.result(deviceId, body.jobId);
@@ -46,6 +47,7 @@ export class PiecesService {
     const record = this.pieces.insert({
       id,
       deviceId,
+      userId,
       title: body.title ?? (report.title?.trim() || UNTITLED),
       composer:
         body.composer === undefined ? report.composer?.trim() || null : body.composer || null,
@@ -67,7 +69,7 @@ export class PiecesService {
     if (!record) {
       // Параллельный запрос успел создать пьесу из этой задачи первым.
       await this.files.remove(id);
-      const winner = this.existingForJob(deviceId, body.jobId);
+      const winner = this.existingForJob(userId, body.jobId);
       if (!winner) throw new Error(`пьеса из задачи ${body.jobId} пропала`);
       return { piece: winner, created: false };
     }
@@ -77,14 +79,14 @@ export class PiecesService {
     return { piece: toPiece(record), created: true };
   }
 
-  get(deviceId: string, id: string): Piece {
-    return toPiece(this.live(deviceId, id));
+  get(userId: string, id: string): Piece {
+    return toPiece(this.live(userId, id));
   }
 
-  list(deviceId: string, params: ListParams): PieceList {
+  list(userId: string, params: ListParams): PieceList {
     const serverTime = new Date().toISOString();
     const query: PieceQuery = {
-      deviceId,
+      userId,
       q: params.q?.trim() || undefined,
       updatedSince: params.updatedSince,
       after: params.cursor === undefined ? undefined : decodeCursor(params.cursor),
@@ -100,8 +102,8 @@ export class PiecesService {
     };
   }
 
-  update(deviceId: string, id: string, body: UpdatePiece): Piece {
-    this.live(deviceId, id);
+  update(userId: string, id: string, body: UpdatePiece): Piece {
+    this.live(userId, id);
     const record = this.pieces.update(
       id,
       {
@@ -115,22 +117,22 @@ export class PiecesService {
   }
 
   /** Пьесу открыли: снимается тег «Новое». Повторный вызов время не меняет. */
-  markOpened(deviceId: string, id: string): Piece {
-    const record = this.live(deviceId, id);
+  markOpened(userId: string, id: string): Piece {
+    const record = this.live(userId, id);
     if (record.openedAt) return toPiece(record);
     const at = new Date().toISOString();
     return toPiece(this.pieces.update(id, { openedAt: at }, at)!);
   }
 
   /** Мягкое удаление; повторное — без ошибки. Файл партитуры остаётся. */
-  remove(deviceId: string, id: string): void {
-    const record = this.owned(deviceId, id);
+  remove(userId: string, id: string): void {
+    const record = this.owned(userId, id);
     if (record.deletedAt) return;
     this.pieces.update(id, { deletedAt: new Date().toISOString() }, new Date().toISOString());
   }
 
-  async score(deviceId: string, id: string) {
-    const record = this.live(deviceId, id);
+  async score(userId: string, id: string) {
+    const record = this.live(userId, id);
     const data = await this.files.read(id, record.scorePath);
     if (!data) throw notFound('Файл партитуры не найден');
     return {
@@ -142,24 +144,24 @@ export class PiecesService {
     };
   }
 
-  private existingForJob(deviceId: string, jobId: string): Piece | null {
+  private existingForJob(userId: string, jobId: string): Piece | null {
     const existing = this.pieces.findByOmrJob(jobId);
-    if (!existing || existing.deviceId !== deviceId) return null;
+    if (!existing || existing.userId !== userId) return null;
     if (!existing.deletedAt) return toPiece(existing);
     const at = new Date().toISOString();
     return toPiece(this.pieces.update(existing.id, { deletedAt: null }, at)!);
   }
 
-  /** Пьеса устройства, в том числе удалённая. Чужая неотличима от несуществующей: 404. */
-  private owned(deviceId: string, id: string): PieceRecord {
+  /** Пьеса пользователя, в том числе удалённая. Чужая неотличима от несуществующей: 404. */
+  private owned(userId: string, id: string): PieceRecord {
     const record = UUID.test(id) ? this.pieces.get(id) : null;
-    if (!record || record.deviceId !== deviceId) throw notFound('Пьеса не найдена');
+    if (!record || record.userId !== userId) throw notFound('Пьеса не найдена');
     return record;
   }
 
-  /** Неудалённая пьеса устройства. */
-  private live(deviceId: string, id: string): PieceRecord {
-    const record = this.owned(deviceId, id);
+  /** Неудалённая пьеса пользователя. */
+  private live(userId: string, id: string): PieceRecord {
+    const record = this.owned(userId, id);
     if (record.deletedAt) throw notFound('Пьеса удалена');
     return record;
   }

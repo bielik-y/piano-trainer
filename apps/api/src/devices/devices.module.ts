@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { DatabaseSync } from 'node:sqlite';
 import { APP_DB } from '../database/database.module.js';
-import { DeviceGuard } from './device.guard.js';
+import { DeviceGuard, UserGuard } from './device.guard.js';
 import { DeviceRepository, SqliteDeviceRepository } from './device-repository.js';
 import { DevicesController } from './devices.controller.js';
 import { DevicesService } from './devices.service.js';
@@ -16,7 +16,8 @@ import { DevicesService } from './devices.service.js';
     },
     DevicesService,
     DeviceGuard,
+    UserGuard,
   ],
-  exports: [DevicesService, DeviceGuard],
+  exports: [DevicesService, DeviceGuard, UserGuard],
 })
 export class DevicesModule {}

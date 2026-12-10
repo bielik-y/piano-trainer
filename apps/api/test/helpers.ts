@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from '../src/app.module.js';
+import { LogMailer, Mailer } from '../src/auth/mailer.js';
 import { configureApp } from '../src/app.setup.js';
 import { loadOmrConfig } from '../src/config.js';
 import { setupSwagger } from '../src/swagger.js';
@@ -53,6 +54,43 @@ export async function registerDevice(
   const res = await app.inject({ method: 'POST', url: '/v1/devices' });
   if (res.statusCode !== 201) throw new Error(`POST /v1/devices: ${res.statusCode} ${res.body}`);
   return { authorization: `Bearer ${(res.json() as { token: string }).token}` };
+}
+
+/** Код из последнего письма на эту почту (без SMTP_URL письма копит LogMailer). */
+export function lastCode(app: NestFastifyApplication, email: string): string {
+  const mailer = app.get(Mailer);
+  if (!(mailer instanceof LogMailer)) throw new Error('В тестах письма должен копить LogMailer');
+  const mail = mailer.outbox.findLast((m) => m.to === email);
+  const code = mail?.subject.match(/\d{6}/)?.[0];
+  if (!code) throw new Error(`Нет письма с кодом на ${email}`);
+  return code;
+}
+
+/** Входит по почте на устройстве с этим заголовком. */
+export async function signInDevice(
+  app: NestFastifyApplication,
+  auth: { authorization: string },
+  email = 'user@test.ru',
+): Promise<void> {
+  const sent = await app.inject({ method: 'POST', url: '/v1/auth/code', headers: auth, payload: { email } });
+  if (sent.statusCode !== 200) throw new Error(`POST /v1/auth/code: ${sent.statusCode} ${sent.body}`);
+  const res = await app.inject({
+    method: 'POST',
+    url: '/v1/auth/verify',
+    headers: auth,
+    payload: { email, code: lastCode(app, email) },
+  });
+  if (res.statusCode !== 200) throw new Error(`POST /v1/auth/verify: ${res.statusCode} ${res.body}`);
+}
+
+/** Новое устройство, на котором вошли по почте: заголовок с его токеном. */
+export async function signIn(
+  app: NestFastifyApplication,
+  email = 'user@test.ru',
+): Promise<{ authorization: string }> {
+  const auth = await registerDevice(app);
+  await signInDevice(app, auth, email);
+  return auth;
 }
 
 export const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');

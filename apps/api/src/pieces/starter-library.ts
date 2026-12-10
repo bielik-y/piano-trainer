@@ -5,7 +5,7 @@ import { SuspiciousMeasure, TimeSignatureChange, TimeSignatureSource } from '@pi
 import { z } from 'zod';
 import { uuidv7 } from '../common/uuid.js';
 import { APP_CONFIG, type AppConfig } from '../config.js';
-import { DevicesService } from '../devices/devices.service.js';
+import { AuthService } from '../auth/auth.service.js';
 import { FileStorage, PIECE_FILES } from '../storage/file-storage.js';
 import { PieceRepository } from './piece-repository.js';
 
@@ -32,9 +32,12 @@ export const StarterManifest = z.object({ pieces: z.array(StarterPiece) });
 export type StarterManifest = z.infer<typeof StarterManifest>;
 
 /**
- * Стартовая библиотека: каждое новое устройство сразу получает одни и те же пьесы, чтобы
+ * Стартовая библиотека: новый пользователь при первом входе получает одни и те же пьесы, чтобы
  * приложение не открывалось с пустым списком. Пьесы берутся из STARTER_DIR (config.starterDir):
- * starter.json + файлы MusicXML. Папки нет — новые устройства начинают с пустой библиотеки.
+ * starter.json + файлы MusicXML. Папки нет — новые пользователи начинают с пустой библиотеки.
+ *
+ * Там же — переход пьес, созданных на устройстве до входа (до появления входа по почте пьесы
+ * принадлежали устройству): при входе на этом устройстве они становятся пьесами пользователя.
  */
 @Injectable()
 export class StarterLibrary implements OnModuleInit {
@@ -45,16 +48,18 @@ export class StarterLibrary implements OnModuleInit {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(PieceRepository) private readonly pieces: PieceRepository,
     @Inject(PIECE_FILES) private readonly files: FileStorage,
-    @Inject(DevicesService) private readonly devices: DevicesService,
+    @Inject(AuthService) private readonly auth: AuthService,
   ) {}
 
   onModuleInit(): void {
-    this.devices.onRegistered(async (deviceId) => {
-      await this.seed(deviceId);
+    this.auth.onSignedIn(async ({ userId, deviceId, isNewUser }) => {
+      const adopted = this.pieces.adoptDevicePieces(deviceId, userId, new Date().toISOString());
+      if (adopted) this.log.log(`${userId}: пьес с устройства ${deviceId}: ${adopted}`);
+      if (isNewUser && !this.pieces.userHasPieces(userId)) await this.seed(userId, deviceId);
     });
   }
 
-  /** Манифест читается при каждой регистрации: его можно поменять, не перезапуская API. */
+  /** Манифест читается при каждом новом пользователе: его можно поменять, не перезапуская API. */
   private manifest(): StarterManifest | null {
     const path = join(this.config.starterDir, MANIFEST);
     if (!existsSync(path)) return null;
@@ -66,8 +71,8 @@ export class StarterLibrary implements OnModuleInit {
     }
   }
 
-  /** Кладёт стартовые пьесы в библиотеку устройства. Ошибка одной пьесы не мешает остальным. */
-  async seed(deviceId: string): Promise<number> {
+  /** Кладёт стартовые пьесы в библиотеку пользователя. Ошибка одной пьесы не мешает остальным. */
+  async seed(userId: string, deviceId: string): Promise<number> {
     const manifest = this.manifest();
     if (!manifest) return 0;
     let added = 0;
@@ -83,6 +88,7 @@ export class StarterLibrary implements OnModuleInit {
         this.pieces.insert({
           id,
           deviceId,
+          userId,
           title: piece.title,
           composer: piece.composer,
           sourceKind: 'musicxml',
@@ -106,7 +112,7 @@ export class StarterLibrary implements OnModuleInit {
         this.log.error(`стартовая пьеса «${piece.title}»: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    if (added) this.log.log(`${deviceId}: стартовая библиотека, пьес: ${added}`);
+    if (added) this.log.log(`${userId}: стартовая библиотека, пьес: ${added}`);
     return added;
   }
 }

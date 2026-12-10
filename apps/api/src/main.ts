@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -5,6 +7,10 @@ import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
 import { loadOmrConfig } from './config.js';
 import { setupSwagger } from './swagger.js';
+
+// Секреты (SMTP_URL и др.) — в apps/api/.env, он не в git; образец — .env.example.
+const ENV_FILE = fileURLToPath(new URL('../.env', import.meta.url));
+if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());

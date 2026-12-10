@@ -14,7 +14,10 @@ import {
 /** Запись пьесы в хранилище (без ссылок — их добавляет сервис). */
 export interface PieceRecord {
   id: string;
+  /** Устройство, на котором пьеса создана. */
   deviceId: string;
+  /** Владелец; null — пьеса создана до входа и ещё не перешла пользователю. */
+  userId: string | null;
   title: string;
   composer: string | null;
   sourceKind: PieceSourceKind;
@@ -47,7 +50,7 @@ export type NewPiece = Omit<
 >;
 
 export interface PieceQuery {
-  deviceId: string;
+  userId: string;
   /** Подстрока названия или автора, без учёта регистра. */
   q?: string;
   /** Изменённые не раньше этого момента, включая удалённые. Без него — только живые. */
@@ -76,11 +79,16 @@ export abstract class PieceRepository {
   abstract list(query: PieceQuery): PieceRecord[];
   /** Меняет поля и updated_at; null — пьесы нет. */
   abstract update(id: string, patch: PiecePatch, at: string): PieceRecord | null;
+  /** Пьесы, созданные на устройстве до входа, переходят пользователю. Возвращает их число. */
+  abstract adoptDevicePieces(deviceId: string, userId: string, at: string): number;
+  /** Есть ли у пользователя хоть одна пьеса, включая удалённые. */
+  abstract userHasPieces(userId: string): boolean;
 }
 
 const Row = z.object({
   id: z.string(),
   device_id: z.string(),
+  user_id: z.string().nullable(),
   title: z.string(),
   composer: z.string().nullable(),
   source_kind: PieceSourceKind,
@@ -110,6 +118,7 @@ function toRecord(raw: unknown): PieceRecord {
   return {
     id: row.id,
     deviceId: row.device_id,
+    userId: row.user_id,
     title: row.title,
     composer: row.composer,
     sourceKind: row.source_kind,
@@ -154,15 +163,16 @@ export class SqlitePieceRepository extends PieceRepository {
     try {
       this.db
         .prepare(
-          `INSERT INTO pieces (id, device_id, title, composer, search_text, source_kind,
+          `INSERT INTO pieces (id, device_id, user_id, title, composer, search_text, source_kind,
              omr_job_id, score_path, measure_count, unscored_measures, suspicious_measures,
              time_signature, time_signature_source, time_signature_changes, hue, key_fifths,
              tempo_text, tempo_bpm, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           piece.id,
           piece.deviceId,
+          piece.userId,
           piece.title,
           piece.composer,
           searchText(piece.title, piece.composer),
@@ -200,8 +210,8 @@ export class SqlitePieceRepository extends PieceRepository {
   }
 
   list(query: PieceQuery): PieceRecord[] {
-    const where = ['device_id = ?'];
-    const params: SQLInputValue[] = [query.deviceId];
+    const where = ['user_id = ?'];
+    const params: SQLInputValue[] = [query.userId];
     if (query.updatedSince === undefined) {
       where.push('deleted_at IS NULL');
     } else {
@@ -244,5 +254,18 @@ export class SqlitePieceRepository extends PieceRepository {
         .run(patch.cover.kind, patch.cover.tint, id);
     }
     return this.get(id);
+  }
+
+  adoptDevicePieces(deviceId: string, userId: string, at: string): number {
+    const result = this.db
+      .prepare(
+        'UPDATE pieces SET user_id = ?, updated_at = ? WHERE device_id = ? AND user_id IS NULL',
+      )
+      .run(userId, at, deviceId);
+    return Number(result.changes);
+  }
+
+  userHasPieces(userId: string): boolean {
+    return this.db.prepare('SELECT 1 FROM pieces WHERE user_id = ? LIMIT 1').get(userId) !== undefined;
   }
 }

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PieceList } from '@piano/contracts';
-import { TEST_MUSICXML, createTestApp, registerDevice, type TestApp } from './helpers.js';
+import { TEST_MUSICXML, createTestApp, signIn, type TestApp } from './helpers.js';
 
 describe('Стартовая библиотека (e2e)', () => {
   let t: TestApp;
@@ -27,17 +27,17 @@ describe('Стартовая библиотека (e2e)', () => {
     writeFileSync(join(dir, 'starter.json'), JSON.stringify({ pieces }));
   }
 
-  it('без starter.json новое устройство начинает с пустой библиотеки', async () => {
-    expect(await list(await registerDevice(t.app))).toEqual([]);
+  it('без starter.json новый пользователь начинает с пустой библиотеки', async () => {
+    expect(await list(await signIn(t.app))).toEqual([]);
   });
 
-  it('новое устройство сразу получает пьесы из starter.json, каждое — свои копии', async () => {
+  it('новый пользователь при первом входе получает пьесы из starter.json, каждый — свои копии', async () => {
     writeStarter([
       { file: 'a.musicxml', title: 'Прелюдия', composer: 'Ф. Шопен', measureCount: 25, hue: 200 },
       { file: 'нет-такого.musicxml', title: 'Пропущенная', measureCount: 1, hue: 10 },
     ]);
-    const first = await registerDevice(t.app);
-    const second = await registerDevice(t.app);
+    const first = await signIn(t.app, 'first@test.ru');
+    const second = await signIn(t.app, 'second@test.ru');
 
     const mine = await list(first);
     expect(mine.map((p) => [p.title, p.composer, p.measureCount])).toEqual([
@@ -54,5 +54,10 @@ describe('Стартовая библиотека (e2e)', () => {
     });
     expect(score.statusCode).toBe(200);
     expect(score.body).toBe(TEST_MUSICXML);
+  });
+  it('второе устройство того же пользователя не получает вторую копию', async () => {
+    writeStarter([{ file: 'a.musicxml', title: 'Прелюдия', measureCount: 25, hue: 200 }]);
+    await signIn(t.app);
+    expect(await list(await signIn(t.app))).toHaveLength(1);
   });
 });

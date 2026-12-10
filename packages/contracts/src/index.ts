@@ -217,6 +217,11 @@ export const ApiErrorCode = z.enum([
   'invalid_option',
   'invalid_request',
   'not_finished',
+  'login_required',
+  'invalid_code',
+  'code_expired',
+  'too_many_requests',
+  'mail_failed',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCode>;
 
@@ -359,7 +364,8 @@ export type UpdatePiece = z.infer<typeof UpdatePiece>;
 
 /**
  * Ответ `POST /v1/devices`: анонимное устройство. Токен показывается один раз; дальше он идёт
- * в каждом запросе как `Authorization: Bearer <token>`. Задачи и пьесы принадлежат устройству.
+ * в каждом запросе как `Authorization: Bearer <token>`. Задачи распознавания принадлежат
+ * устройству, пьесы — пользователю, который вошёл на устройстве по почте.
  */
 export const DeviceRegistration = z
   .object({
@@ -368,6 +374,59 @@ export const DeviceRegistration = z
   })
   .meta({ id: 'DeviceRegistration' });
 export type DeviceRegistration = z.infer<typeof DeviceRegistration>;
+
+// --- Вход по почте ---
+
+/** Почта: без пробелов по краям, в нижнем регистре — так она и хранится. */
+export const Email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email({ message: 'Проверьте адрес почты' }).max(254));
+
+/** Тело `POST /v1/auth/code`: прислать одноразовый код на почту. */
+export const RequestLoginCode = z.object({ email: Email }).meta({ id: 'RequestLoginCode' });
+export type RequestLoginCode = z.infer<typeof RequestLoginCode>;
+
+/** Ответ `POST /v1/auth/code`: код отправлен. */
+export const LoginCodeSent = z
+  .object({
+    /** Сколько секунд код действует. */
+    expiresInSeconds: z.number().int().positive(),
+    /** Через сколько секунд можно запросить код ещё раз. */
+    resendAfterSeconds: z.number().int().nonnegative(),
+  })
+  .meta({ id: 'LoginCodeSent' });
+export type LoginCodeSent = z.infer<typeof LoginCodeSent>;
+
+export const LOGIN_CODE_LENGTH = 6;
+
+/** Тело `POST /v1/auth/verify`: код из письма. */
+export const VerifyLoginCode = z
+  .object({
+    email: Email,
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, { message: 'Код — 6 цифр из письма' }),
+  })
+  .meta({ id: 'VerifyLoginCode' });
+export type VerifyLoginCode = z.infer<typeof VerifyLoginCode>;
+
+export const AuthUser = z
+  .object({
+    id: z.uuid(),
+    email: z.string(),
+  })
+  .meta({ id: 'AuthUser' });
+export type AuthUser = z.infer<typeof AuthUser>;
+
+/**
+ * Ответ `GET /v1/auth/session` и `POST /v1/auth/verify`: кто вошёл на этом устройстве.
+ * user = null — вход не выполнен, библиотека недоступна (403 login_required).
+ */
+export const Session = z.object({ user: AuthUser.nullable() }).meta({ id: 'Session' });
+export type Session = z.infer<typeof Session>;
 
 // --- Health ---
 

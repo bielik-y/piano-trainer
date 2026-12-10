@@ -53,3 +53,23 @@ export function loadOmrConfig(env: NodeJS.ProcessEnv = process.env): OmrConfig {
     eventsPollMs: Number(env.OMR_EVENTS_POLL_MS ?? 500),
   };
 }
+
+export interface MailConfig {
+  /**
+   * SMTP для писем с кодом входа (SMTP_URL), например Gmail с паролем приложения:
+   * `smtps://you%40gmail.com:<пароль приложения>@smtp.gmail.com:465`. Не задан — письма не
+   * уходят, код пишется в лог API (для разработки).
+   */
+  smtpUrl: string | null;
+  /** Отправитель (MAIL_FROM). У Gmail — тот же адрес, что в SMTP_URL. */
+  from: string;
+}
+
+export const MAIL_CONFIG = Symbol('MAIL_CONFIG');
+
+export function loadMailConfig(env: NodeJS.ProcessEnv = process.env): MailConfig {
+  return {
+    smtpUrl: env.SMTP_URL?.trim() || null,
+    from: env.MAIL_FROM?.trim() || 'Piano Trainer <no-reply@localhost>',
+  };
+}

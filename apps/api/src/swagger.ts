@@ -13,7 +13,11 @@ export type ContractSchema =
   | 'Piece'
   | 'PieceList'
   | 'CreatePieceFromOmr'
-  | 'UpdatePiece';
+  | 'UpdatePiece'
+  | 'RequestLoginCode'
+  | 'LoginCodeSent'
+  | 'VerifyLoginCode'
+  | 'Session';
 
 /** Ссылка на схему контракта в components.schemas. */
 export const schemaRef = (name: ContractSchema) => ({
