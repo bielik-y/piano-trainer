@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { routes } from '@/app/router';
+import { signedIn, TEST_SESSION } from '@/features/auth/test-session';
 import { resetDeviceToken, TOKEN_KEY } from '@/services/api/client';
 import { ToastProvider } from '@/ui/toast';
 
@@ -96,6 +97,7 @@ function mockApi() {
       const path = new URL(url).pathname + new URL(url).search;
       calls.push({ method, path });
       const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/v1/auth/session') return json(TEST_SESSION);
       if (path.startsWith('/v1/pieces?')) return json({ items: [withErrors, fresh], nextCursor: null, serverTime: NOW });
       if (path.startsWith('/v1/omr/jobs?inbox')) return json({ items: inbox });
       if (path.endsWith('/dismiss')) {
@@ -114,7 +116,7 @@ function mockApi() {
 }
 
 function renderApp(path = '/') {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = signedIn(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <QueryClientProvider client={client}>

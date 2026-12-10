@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
 import { useGoBack } from '@/app/navigation';
+import { useLogout, useSession } from '@/features/auth/queries';
 import { useTitle } from '@/hooks/use-title';
 import { instrument, useInstrument, type ConnectionState } from '@/services/midi/instrument';
 import type { MidiDevice } from '@/services/midi/types';
@@ -11,6 +12,7 @@ import {
   IconTile,
   Panel,
   PianoIcon,
+  ProfileIcon,
   RoundButton,
   Screen,
   ScreenHeader,
@@ -42,7 +44,8 @@ export function ProfileScreen() {
   return (
     <Screen label="Профиль">
       <ScreenHeader eyebrow="Инструмент и прогресс" title="Профиль" />
-      <div className={s.sectionHead}>
+      <AccountPanel />
+      <div className={s.sectionHead} style={{ marginTop: 26 }}>
         <span className="caps">Инструмент</span>
       </div>
       <Panel label="Инструмент">
@@ -73,6 +76,34 @@ export function ProfileScreen() {
       </div>
       <p className={s.note}>Здесь появятся время игры, повторения и любимые произведения — когда начнёте играть с подключённым пианино.</p>
     </Screen>
+  );
+}
+
+/** Аккаунт: почта, с которой вошли, и «Выйти». */
+function AccountPanel() {
+  const email = useSession().data?.user?.email;
+  const logout = useLogout();
+  return (
+    <>
+      <div className={s.sectionHead}>
+        <span className="caps">Аккаунт</span>
+      </div>
+      <Panel label="Аккаунт">
+        <div className={s.dev}>
+          <IconTile size={52}>
+            <ProfileIcon size={24} />
+          </IconTile>
+          <span className={s.devText}>
+            <span className={s.devName}>{email ?? '—'}</span>
+            <span className={`sub ${s.devSub}`}>Вход по почте</span>
+          </span>
+          <Button tone="sec" size="sm" hug disabled={logout.isPending} onClick={() => logout.mutate()}>
+            {logout.isPending ? 'Выходим…' : 'Выйти'}
+          </Button>
+        </div>
+        {logout.isError ? <p className={s.note}>Не получилось выйти: нет связи с сервером.</p> : null}
+      </Panel>
+    </>
   );
 }
 

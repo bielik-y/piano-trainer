@@ -355,6 +355,14 @@
   color: var(--ink3);
   font-weight: 500;
 }
+.input[aria-invalid='true'] {
+  box-shadow:
+    var(--in),
+    0 0 0 2px rgba(200, 40, 59, 0.55);
+}
+.input:disabled {
+  color: var(--ink3);
+}
 
 /* --- Раскрывашка «Дополнительно» --- */
 .disclosure {

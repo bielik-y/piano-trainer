@@ -1,18 +1,37 @@
+import type { Session } from '@piano/contracts';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
-import { defaultShouldDehydrateQuery, QueryClient } from '@tanstack/react-query';
+import { defaultShouldDehydrateQuery, MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-client';
+
+import { RequestError } from '@/services/api/client';
 
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Ключ кэша партитуры (MusicXML): большой, поэтому только в памяти. */
 export const SCORE_KEY = 'score';
 
+/** Ключ сессии входа по почте (features/auth). */
+export const SESSION_KEY = ['session'] as const;
+
+const isLoginRequired = (error: unknown) => error instanceof RequestError && error.code === 'login_required';
+
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  // Сервер ответил «нужен вход» (вышли на другом устройстве, база сброшена) — показываем экран входа.
+  const onError = (error: unknown) => {
+    if (isLoginRequired(error)) client.setQueryData<Session>(SESSION_KEY, { user: null });
+  };
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
     defaultOptions: {
-      queries: { gcTime: 7 * DAY, staleTime: 30 * 1000, retry: 1 },
+      queries: {
+        gcTime: 7 * DAY,
+        staleTime: 30 * 1000,
+        retry: (count, error) => !isLoginRequired(error) && count < 1,
+      },
     },
   });
+  return client;
 }
 
 /**

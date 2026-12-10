@@ -4,13 +4,14 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { routes } from '@/app/router';
+import { signedIn } from '@/features/auth/test-session';
 import { instrument, resetInstrumentForTests, virtualInput } from '@/services/midi/instrument';
 import { ToastProvider } from '@/ui/toast';
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={signedIn(new QueryClient())}>
       <ToastProvider>
         <RouterProvider router={router} />
       </ToastProvider>

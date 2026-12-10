@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 
+import { AuthGate } from '@/features/auth/auth-gate';
 import { InstrumentScreen, ProfileScreen } from '@/features/instrument/instrument-screens';
 import { PieceSheetRoute } from '@/features/library/piece-sheet';
 import { NotesScreen } from '@/features/notes/notes-screen';
@@ -16,7 +17,8 @@ import { TabsLayout } from './tabs-layout';
  */
 export const routes: RouteObject[] = [
   {
-    // Корень без своего экрана: ловит ошибки отрисовки любого маршрута.
+    // Корень: ловит ошибки отрисовки любого маршрута и без входа по почте показывает экран входа.
+    element: <AuthGate />,
     errorElement: <ErrorScreen />,
     children: [
       {

@@ -7,6 +7,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { routes } from '@/app/router';
+import { signedIn, TEST_SESSION } from '@/features/auth/test-session';
 import { readPosition } from '@/features/notes/position';
 import { resetDeviceToken, TOKEN_KEY } from '@/services/api/client';
 import { instrument, resetInstrumentForTests, virtualInput } from '@/services/midi/instrument';
@@ -58,6 +59,7 @@ function mockApi() {
     'fetch',
     vi.fn(async (url: string) => {
       const path = new URL(url).pathname + new URL(url).search;
+      if (path === '/v1/auth/session') return new Response(JSON.stringify(TEST_SESSION), { headers: { 'Content-Type': 'application/json' } });
       if (path.startsWith('/v1/pieces?')) {
         return new Response(JSON.stringify({ items: [piece], nextCursor: null, serverTime: NOW }), { headers: { 'Content-Type': 'application/json' } });
       }
@@ -69,7 +71,7 @@ function mockApi() {
 
 /** Экран по адресу; бандл нот подменён: сообщения в него копятся в sent, ответы шлёт reply. */
 async function open(path: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = signedIn(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   render(
     <QueryClientProvider client={client}>
       <ToastProvider>

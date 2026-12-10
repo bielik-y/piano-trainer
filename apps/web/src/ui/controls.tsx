@@ -224,6 +224,10 @@ export function TextField({
   maxLength,
   autoFocus,
   onEnter,
+  type = 'text',
+  autoComplete,
+  invalid,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -232,12 +236,26 @@ export function TextField({
   maxLength?: number;
   autoFocus?: boolean;
   onEnter?: () => void;
+  /** email — клавиатура с @ и подсказка сохранённых адресов. */
+  type?: 'text' | 'email';
+  autoComplete?: string;
+  /** Красная обводка: значение не подходит. */
+  invalid?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <label className={s.field}>
       <span className={s.fieldLabel}>{label}</span>
       <input
         className={s.input}
+        type={type}
+        inputMode={type === 'email' ? 'email' : undefined}
+        autoCapitalize={type === 'email' ? 'none' : undefined}
+        autoCorrect={type === 'email' ? 'off' : undefined}
+        spellCheck={type === 'email' ? false : undefined}
+        autoComplete={autoComplete}
+        aria-invalid={invalid || undefined}
+        disabled={disabled}
         value={value}
         placeholder={placeholder}
         maxLength={maxLength}

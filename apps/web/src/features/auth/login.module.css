@@ -1,0 +1,129 @@
+/* Экран входа по почте (DESIGN.md §16): колонка по центру, без таб-бара. */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 420px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: calc(var(--safe-top) + 24px) calc(var(--pad) + var(--safe-right)) calc(var(--safe-bottom) + 32px)
+    calc(var(--pad) + var(--safe-left));
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 4px 28px;
+}
+
+.header {
+  padding: 0 4px;
+}
+.title {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.title b {
+  color: var(--blue);
+  font-weight: 800;
+}
+.rule {
+  width: 36px;
+  height: 2px;
+  margin: 14px 0 16px;
+  background: var(--blue);
+}
+
+.lead {
+  margin: 0 4px 20px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.email {
+  color: var(--ink);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Молочная панель с полем и кнопкой — как панели профиля */
+.panel {
+  border-radius: var(--r-panel);
+  background: var(--card);
+  box-shadow: var(--up);
+  padding: 2px 16px 16px;
+}
+.submit {
+  width: 100%;
+  margin-top: 18px;
+}
+.resend {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.codeLabel {
+  display: block;
+  margin: 16px 2px 8px;
+  font-size: 14px;
+  color: var(--ink2);
+}
+/* Код — одно поле крупными цифрами с разрядкой: вставка и подсказка клавиатуры работают сами */
+.code {
+  display: block;
+  width: 100%;
+  height: 64px;
+  padding: 0 0 0 0.5em;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: var(--bg);
+  box-shadow: var(--in);
+  font: 700 30px var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5em;
+  text-align: center;
+  color: var(--ink);
+  outline: none;
+}
+.code::placeholder {
+  color: var(--disabled-ink);
+}
+.code:focus {
+  box-shadow:
+    var(--in),
+    0 0 0 2px rgba(30, 79, 216, 0.5);
+}
+.code[aria-invalid='true'] {
+  box-shadow:
+    var(--in),
+    0 0 0 2px rgba(200, 40, 59, 0.55);
+}
+.code:read-only {
+  color: var(--ink3);
+}
+
+.note {
+  margin: 14px 8px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink3);
+}
+
+/* Пока сессия грузится — пустой фон, без мигания экрана входа */
+.splash {
+  min-height: 100dvh;
+}
