@@ -1,5 +1,13 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
-import { Piece, type CreatePieceFromOmr, type PieceList, type UpdatePiece } from '@piano/contracts';
+import {
+  Piece,
+  type CreatePieceFromOmr,
+  type PieceList,
+  type PieceProgress,
+  type PieceProgressDetails,
+  type UpdatePiece,
+} from '@piano/contracts';
+import { AttemptsService } from '../attempts/attempts.service.js';
 import { ApiException, notFound } from '../common/api-exception.js';
 import { uuidv7 } from '../common/uuid.js';
 import type { RequestUser } from '../devices/device.guard.js';
@@ -27,6 +35,7 @@ export class PiecesService {
     @Inject(PieceRepository) private readonly pieces: PieceRepository,
     @Inject(PIECE_FILES) private readonly files: FileStorage,
     @Inject(OmrService) private readonly omr: OmrService,
+    @Inject(AttemptsService) private readonly attempts: AttemptsService,
   ) {}
 
   /**
@@ -76,11 +85,16 @@ export class PiecesService {
     // Карточка «Оцифровка» на экране библиотеки сменяется пьесой.
     this.omr.dismiss(deviceId, body.jobId);
     this.log.log(`${id}: добавлена из задачи ${body.jobId}`);
-    return { piece: toPiece(record), created: true };
+    return { piece: this.withProgress(record), created: true };
   }
 
   get(userId: string, id: string): Piece {
-    return toPiece(this.live(userId, id));
+    return this.withProgress(this.live(userId, id));
+  }
+
+  /** Статусы всех тактов: карта тактов, лента, «2 из 3». */
+  progress(userId: string, id: string): PieceProgressDetails {
+    return this.attempts.details(userId, this.live(userId, id));
   }
 
   list(userId: string, params: ListParams): PieceList {
@@ -95,8 +109,9 @@ export class PiecesService {
     const records = this.pieces.list(query);
     const page = records.slice(0, params.limit);
     const last = page.at(-1);
+    const progress = this.attempts.progressFor(userId, page);
     return {
-      items: page.map(toPiece),
+      items: page.map((r) => toPiece(r, progress.get(r.id)!)),
       nextCursor: records.length > params.limit && last ? encodeCursor(last) : null,
       serverTime,
     };
@@ -113,15 +128,15 @@ export class PiecesService {
       },
       new Date().toISOString(),
     );
-    return toPiece(record!);
+    return this.withProgress(record!);
   }
 
   /** Пьесу открыли: снимается тег «Новое». Повторный вызов время не меняет. */
   markOpened(userId: string, id: string): Piece {
     const record = this.live(userId, id);
-    if (record.openedAt) return toPiece(record);
+    if (record.openedAt) return this.withProgress(record);
     const at = new Date().toISOString();
-    return toPiece(this.pieces.update(id, { openedAt: at }, at)!);
+    return this.withProgress(this.pieces.update(id, { openedAt: at }, at)!);
   }
 
   /** Мягкое удаление; повторное — без ошибки. Файл партитуры остаётся. */
@@ -147,9 +162,14 @@ export class PiecesService {
   private existingForJob(userId: string, jobId: string): Piece | null {
     const existing = this.pieces.findByOmrJob(jobId);
     if (!existing || existing.userId !== userId) return null;
-    if (!existing.deletedAt) return toPiece(existing);
+    if (!existing.deletedAt) return this.withProgress(existing);
     const at = new Date().toISOString();
-    return toPiece(this.pieces.update(existing.id, { deletedAt: null }, at)!);
+    return this.withProgress(this.pieces.update(existing.id, { deletedAt: null }, at)!);
+  }
+
+  /** Пьеса с прогрессом по журналу попыток. */
+  private withProgress(record: PieceRecord): Piece {
+    return toPiece(record, this.attempts.progressFor(record.userId ?? '', [record]).get(record.id)!);
   }
 
   /** Пьеса пользователя, в том числе удалённая. Чужая неотличима от несуществующей: 404. */
@@ -167,7 +187,7 @@ export class PiecesService {
   }
 }
 
-function toPiece(record: PieceRecord): Piece {
+function toPiece(record: PieceRecord, progress: PieceProgress): Piece {
   return Piece.parse({
     id: record.id,
     title: record.title,
@@ -191,6 +211,7 @@ function toPiece(record: PieceRecord): Piece {
     deletedAt: record.deletedAt,
     openedAt: record.openedAt,
     lastPracticedAt: record.lastPracticedAt,
+    progress,
   });
 }
 

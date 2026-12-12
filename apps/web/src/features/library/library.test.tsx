@@ -1,4 +1,5 @@
 import { OmrJob, Piece } from '@piano/contracts';
+import { pieceProgress, scoredMeasureIndices } from '@piano/practice-engine';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -35,6 +36,7 @@ const withErrors = Piece.parse({
   deletedAt: null,
   openedAt: NOW,
   lastPracticedAt: null,
+  progress: pieceProgress([], scoredMeasureIndices(26)),
 });
 
 /** Новая пьеса без автора. */

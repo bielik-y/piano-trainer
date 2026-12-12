@@ -25,6 +25,7 @@
     "@nestjs/platform-fastify": "^12.0.1",
     "@nestjs/swagger": "^12.1.0",
     "@piano/contracts": "workspace:*",
+    "@piano/practice-engine": "workspace:*",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "zod": "^4.6.7"

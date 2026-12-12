@@ -13,4 +13,5 @@ export const APP_MIGRATIONS = [
   'app_002_piece_details.sql',
   'app_003_piece_cover.sql',
   'app_004_users.sql',
+  'app_005_attempts.sql',
 ] as const;

@@ -83,6 +83,11 @@ export abstract class PieceRepository {
   abstract adoptDevicePieces(deviceId: string, userId: string, at: string): number;
   /** Есть ли у пользователя хоть одна пьеса, включая удалённые. */
   abstract userHasPieces(userId: string): boolean;
+  /**
+   * Пришли новые попытки: last_practiced_at — не раньше practicedAt, updated_at = at, чтобы прогресс
+   * пришёл в синхронизации по updatedSince.
+   */
+  abstract markPracticed(id: string, practicedAt: string, at: string): void;
 }
 
 const Row = z.object({
@@ -263,6 +268,15 @@ export class SqlitePieceRepository extends PieceRepository {
       )
       .run(userId, at, deviceId);
     return Number(result.changes);
+  }
+
+  markPracticed(id: string, practicedAt: string, at: string): void {
+    this.db
+      .prepare(
+        `UPDATE pieces SET last_practiced_at = MAX(COALESCE(last_practiced_at, ''), ?), updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(practicedAt, at, id);
   }
 
   userHasPieces(userId: string): boolean {

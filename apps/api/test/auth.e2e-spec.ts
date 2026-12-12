@@ -140,4 +140,24 @@ describe('Вход по почте (e2e)', () => {
     const res = await app.inject({ method: 'GET', url: '/v1/pieces', headers: legacy });
     expect(PieceList.parse(res.json()).items.map((p) => p.title)).toEqual(['Старая']);
   });
+
+  it('вход по одной почте без кода: та же почта на другом устройстве — тот же пользователь', async () => {
+    const res = await post('/v1/auth/login', { email: ' Me@Mail.RU ' });
+    expect(res.statusCode).toBe(200);
+    const { user } = Session.parse(res.json());
+    expect(user?.email).toBe('me@mail.ru');
+    expect(await session()).toEqual({ user });
+    expect((await app.inject({ method: 'GET', url: '/v1/pieces', headers: auth })).statusCode).toBe(200);
+
+    const other = await registerDevice(app);
+    const again = Session.parse((await post('/v1/auth/login', { email: 'me@mail.ru' }, other)).json());
+    expect(again.user?.id).toBe(user?.id);
+  });
+
+  it('вход по почте: неверная почта — 400 invalid_request', async () => {
+    const res = await post('/v1/auth/login', { email: 'piano' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'invalid_request' });
+    expect(await session()).toEqual({ user: null });
+  });
 });

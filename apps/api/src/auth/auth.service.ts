@@ -139,8 +139,21 @@ export class AuthService {
       );
     }
 
+    this.repo.markUsed(active.id, new Date().toISOString());
+    return this.signIn(device, email);
+  }
+
+  /**
+   * Вход по одной почте, без кода (решение 2026-12-11): пока приложением пользуются только свои.
+   * Кто знает почту, тот и войдёт — вернуть код из письма до того, как дать приложение другим.
+   */
+  login(device: DeviceRecord, email: string): Promise<Session> {
+    return this.signIn(device, email);
+  }
+
+  /** Привязать устройство к пользователю с этой почтой (нет такого — создать). */
+  private async signIn(device: DeviceRecord, email: string): Promise<Session> {
     const at = new Date().toISOString();
-    this.repo.markUsed(active.id, at);
     let user = this.repo.findUserByEmail(email);
     const isNewUser = !user;
     if (!user) {

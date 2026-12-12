@@ -29,7 +29,13 @@ import {
 } from '@nestjs/swagger';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { CreatePieceFromOmr, UpdatePiece, type Piece, type PieceList } from '@piano/contracts';
+import {
+  CreatePieceFromOmr,
+  UpdatePiece,
+  type Piece,
+  type PieceList,
+  type PieceProgressDetails,
+} from '@piano/contracts';
 import { parse } from '../common/parse.js';
 import { CurrentUser, UserGuard, type RequestUser } from '../devices/device.guard.js';
 import { schemaRef } from '../swagger.js';
@@ -109,6 +115,20 @@ export class PiecesController {
   @ApiResponse({ status: 404, ...ERROR })
   get(@CurrentUser() user: RequestUser, @Param('id') id: string): Piece {
     return this.pieces.get(user.userId, id);
+  }
+
+  @Get(':id/progress')
+  @PIECE_ID
+  @ApiOperation({
+    summary: 'Прогресс разучивания по тактам',
+    description:
+      'Статусы всех тактов (карта тактов, лента, «2 из 3») и сводка, как в progress пьесы. ' +
+      'Считается из журнала попыток (POST /v1/attempts), не хранится.',
+  })
+  @ApiOkResponse({ schema: schemaRef('PieceProgressDetails') })
+  @ApiResponse({ status: 404, ...ERROR })
+  progress(@CurrentUser() user: RequestUser, @Param('id') id: string): PieceProgressDetails {
+    return this.pieces.progress(user.userId, id);
   }
 
   @Patch(':id')

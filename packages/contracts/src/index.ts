@@ -236,6 +236,134 @@ export const OMR_LIMITS = {
   maxPdfPages: 20,
 } as const;
 
+// --- Разучивание: попытки и прогресс ---
+// Те же типы — в practice-engine (attempt.ts, progress.ts): статусы считает он, и на клиенте, и
+// на сервере. При изменении правь оба места.
+
+export const Hands = z.enum(['R', 'L', 'RL']).meta({ description: 'R — правая рука, L — левая, RL — обе' });
+export type Hands = z.infer<typeof Hands>;
+
+/** Такт в попытке. */
+export const MeasureResult = z.object({
+  /** Индекс такта, с 0. */
+  index: z.number().int().nonnegative(),
+  /** Все ноты такта взяты в этой попытке. */
+  complete: z.boolean(),
+  /** Неверные нажатия, пока курсор стоял в такте. */
+  errors: z.number().int().nonnegative(),
+});
+export type MeasureResult = z.infer<typeof MeasureResult>;
+
+/** Попытка разучивания (ARCHITECTURE §5.3): от «Играть»/«Заново» до конца пьесы, «Назад» или «Заново». */
+export const Attempt = z
+  .object({
+    /** UUIDv7 с устройства: повтор отправки той же попытки — не дубль. */
+    id: z.uuid(),
+    pieceId: z.uuid(),
+    mode: z.literal('wait'),
+    hands: Hands,
+    /** Был переход к такту: попытка «без зачёта», статусы не двигает. */
+    free: z.boolean(),
+    startMeasure: z.number().int().nonnegative(),
+    endMeasure: z.number().int().nonnegative(),
+    /** Дошли до последнего такта пьесы. */
+    reachedEnd: z.boolean(),
+    /** Первая попытка этой пьесы за локальный день — решает клиент; сервер доверяет флагу. */
+    dayFirst: z.boolean(),
+    /** Такты, где что-то сыграно, по возрастанию индекса. */
+    measures: z.array(MeasureResult).max(5000),
+    errors: z.number().int().nonnegative(),
+    missed: z.number().int().nonnegative(),
+    noteAccuracy: z.number().min(0).max(1),
+    durationMs: z.number().int().nonnegative(),
+    /** YYYY-MM-DD по часам устройства. */
+    localDate: z.iso.date(),
+    /** Время устройства в UTC (`toISOString()`): по нему упорядочен журнал. */
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'Attempt' });
+export type Attempt = z.infer<typeof Attempt>;
+
+export const ATTEMPTS_BATCH_MAX = 50;
+
+/** Тело `POST /v1/attempts`: очередь неотправленных попыток с устройства. */
+export const SaveAttempts = z
+  .object({ attempts: z.array(Attempt).min(1).max(ATTEMPTS_BATCH_MAX) })
+  .meta({ id: 'SaveAttempts' });
+export type SaveAttempts = z.infer<typeof SaveAttempts>;
+
+/** Ответ `POST /v1/attempts`: оба списка можно убрать из очереди. */
+export const SavedAttempts = z
+  .object({
+    /** Сохранены сейчас или были сохранены раньше. */
+    saved: z.array(z.uuid()),
+    /**
+     * Не сохранятся никогда: piece_not_found — пьесы нет или она чужая; duplicate_id — такой id уже
+     * занят попыткой другого пользователя.
+     */
+    rejected: z.array(z.object({ id: z.uuid(), code: z.enum(['piece_not_found', 'duplicate_id']) })),
+  })
+  .meta({ id: 'SavedAttempts' });
+export type SavedAttempts = z.infer<typeof SavedAttempts>;
+
+export const MeasureStatus = z.enum(['not_started', 'learning', 'known']).meta({
+  description: 'not_started — не сыгран целиком; learning — последние 3 раза не все чистые; known — «знаю ноты»',
+});
+export type MeasureStatus = z.infer<typeof MeasureStatus>;
+
+export const PieceStatus = z.enum(['not_started', 'learning', 'known']).meta({
+  description: 'not_started — нет засчитанных попыток; learning — «Разучиваю»; known — «Знаю ноты» (пройден прогон)',
+});
+export type PieceStatus = z.infer<typeof PieceStatus>;
+
+export const MeasureProgress = z.object({
+  index: z.number().int().nonnegative(),
+  status: MeasureStatus,
+  /** Сколько последних раз подряд такт сыгран чисто, 0–3: «2 из 3». */
+  cleanInRow: z.number().int().nonnegative(),
+});
+export type MeasureProgress = z.infer<typeof MeasureProgress>;
+
+/** Проверочный прогон. */
+export const CheckResult = z.object({
+  /** createdAt попытки. */
+  at: z.iso.datetime(),
+  errors: z.number().int().nonnegative(),
+  /** Сколько ошибок можно: max(2, ⌈тактов / 16⌉). */
+  limit: z.number().int().nonnegative(),
+  passed: z.boolean(),
+  /** Такты с ошибками. */
+  badMeasures: z.array(z.number().int().nonnegative()),
+});
+export type CheckResult = z.infer<typeof CheckResult>;
+
+export const PieceProgress = z
+  .object({
+    status: PieceStatus,
+    /** «52» из «52 из 73». */
+    knownMeasures: z.number().int().nonnegative(),
+    /** «73» из «52 из 73». */
+    scoredMeasures: z.number().int().nonnegative(),
+    /** Все такты «знаю ноты», а пьеса ещё нет: «Нужна проверка». */
+    allKnown: z.boolean(),
+    /** Последняя попытка любого вида: «сегодня уже играли». */
+    lastPlayedAt: z.iso.datetime().nullable(),
+    /** Последняя засчитанная попытка. */
+    lastCountedAt: z.iso.datetime().nullable(),
+    /** Последний проверочный прогон. */
+    lastCheck: CheckResult.nullable(),
+    /** Локальная дата прогона, после которого пьеса — «Знаю ноты». */
+    knownSince: z.iso.date().nullable(),
+  })
+  .meta({ id: 'PieceProgress' });
+export type PieceProgress = z.infer<typeof PieceProgress>;
+
+/** Ответ `GET /v1/pieces/:id/progress`: статусы всех тактов — карта тактов и лента. */
+export const PieceProgressDetails = z
+  .object({ piece: PieceProgress, measures: z.array(MeasureProgress) })
+  .meta({ id: 'PieceProgressDetails' });
+export type PieceProgressDetails = z.infer<typeof PieceProgressDetails>;
+
 // --- Библиотека ---
 
 /** Сюжет обложки «Мягкого звука» (холст, «Обложки — палитра»): Сфера, Утро, Тишина, Горизонт, Закат, Мягче. */
@@ -314,7 +442,10 @@ export const Piece = z
     deletedAt: z.iso.datetime().nullable(),
     /** Первое открытие; null — у карточки тег «Новое». */
     openedAt: z.iso.datetime().nullable(),
+    /** Последняя попытка любого вида (createdAt попытки). */
     lastPracticedAt: z.iso.datetime().nullable(),
+    /** Разучивание: статус, «N из M», последний прогон. */
+    progress: PieceProgress,
   })
   .meta({ id: 'Piece' });
 export type Piece = z.infer<typeof Piece>;
@@ -383,6 +514,13 @@ export const Email = z
   .trim()
   .toLowerCase()
   .pipe(z.email({ message: 'Проверьте адрес почты' }).max(254));
+
+/**
+ * Тело `POST /v1/auth/login`: вход по одной почте, без кода (решение 2026-12-11, пока приложением
+ * пользуются только свои). Код из письма (`/auth/code`, `/auth/verify`) вернётся позже.
+ */
+export const LoginByEmail = z.object({ email: Email }).meta({ id: 'LoginByEmail' });
+export type LoginByEmail = z.infer<typeof LoginByEmail>;
 
 /** Тело `POST /v1/auth/code`: прислать одноразовый код на почту. */
 export const RequestLoginCode = z.object({ email: Email }).meta({ id: 'RequestLoginCode' });

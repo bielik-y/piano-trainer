@@ -1,4 +1,5 @@
 import { Piece } from '@piano/contracts';
+import { pieceProgress, scoredMeasureIndices } from '@piano/practice-engine';
 import type { HostToViewMessage, ViewToHostMessage } from '@piano/notation-view/protocol';
 import type { PracticeScore, ScoreNote } from '@piano/score-core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -38,6 +39,7 @@ const piece = Piece.parse({
   deletedAt: null,
   openedAt: NOW,
   lastPracticedAt: null,
+  progress: pieceProgress([], scoredMeasureIndices(2)),
 });
 
 const note = (id: string, midi: number, measureIndex: number, onsetQ: number): ScoreNote => ({

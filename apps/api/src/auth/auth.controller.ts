@@ -9,6 +9,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  LoginByEmail,
   RequestLoginCode,
   VerifyLoginCode,
   type LoginCodeSent,
@@ -39,6 +40,22 @@ export class AuthController {
   @ApiOkResponse({ schema: schemaRef('Session') })
   session(@CurrentDevice() device: DeviceRecord): Session {
     return this.auth.session(device);
+  }
+
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Войти по почте',
+    description:
+      'Без кода из письма — пока приложением пользуются только свои (решение 2026-12-11). ' +
+      'Привязывает устройство к пользователю с этой почтой (нет такого — создаётся); дальше как ' +
+      'у verify: пьесы устройства переходят пользователю, новый получает стартовую библиотеку.',
+  })
+  @ApiBody({ schema: schemaRef('LoginByEmail') })
+  @ApiOkResponse({ schema: schemaRef('Session') })
+  @ApiResponse({ status: 400, description: 'invalid_request — неверная почта', ...ERROR })
+  login(@CurrentDevice() device: DeviceRecord, @Body() body: unknown): Promise<Session> {
+    return this.auth.login(device, parse(LoginByEmail, body).email);
   }
 
   @Post('code')

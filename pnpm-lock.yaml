@@ -196,6 +196,9 @@ importers:
       '@piano/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@piano/practice-engine':
+        specifier: workspace:*
+        version: link:../../packages/practice-engine
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
