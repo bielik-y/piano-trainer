@@ -4,9 +4,9 @@
  */
 import { notesInRange, type Hands, type MeasureRange, type PracticeScore, type ScoreNote } from '@piano/score-core';
 
-import type { AttemptSummary, MatchResult } from './index';
-import type { InputEvent } from './midi';
-import { stepsFrom } from './pitch';
+import type { AttemptSummary, MatchResult } from './index.ts';
+import type { InputEvent } from './midi.ts';
+import { stepsFrom } from './pitch.ts';
 
 /** Доля: ноты выбранных рук с одним временем начала. */
 export interface WaitGroup {

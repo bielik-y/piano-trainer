@@ -13,7 +13,7 @@ pnpm-монорепо + Turborepo. Пакеты `@piano/*`.
 
 - `apps/web` — **основной клиент (в работе)**: React + Vite, работает в MIDIWeb Browser на iPhone, MIDI через Web MIDI по USB. Вид — по макету «Мягкий звук», функции — по `apps/mobile`. План и решения: `docs/WEB_PLAN.md`.
 - `apps/mobile` — **заморожен** с 2026-12-04, образец поведения для `apps/web`, новые функции сюда не добавляем. Expo (SDK 58) + expo-router, iOS + Android, только dev client. Свои правила в `apps/mobile/AGENTS.md`: Expo-API сверять с документацией нужной версии SDK, нативные пакеты ставить через `npx expo install`, не трогать `ios/`/`android/` (CNG).
-- `apps/api` — NestJS 12 + Fastify, ESM (импорты с суффиксом `.js`), Vitest. Модули: `health`, `devices` (анонимный токен), `omr`, `pieces` (библиотека). SQLite через `node:sqlite`, миграции — SQL-файлы в `packages/contracts/sql`.
+- `apps/api` — NestJS 12 + Fastify, ESM (импорты с суффиксом `.js`), Vitest. Модули: `health`, `devices` (анонимный токен), `auth` (вход по почте), `omr`, `pieces` (библиотека; попытки разучивания `src/attempts` — в нём же). SQLite через `node:sqlite`, миграции — SQL-файлы в `packages/contracts/sql`.
 - `packages/score-core` — модель партитуры (`PracticeScore`), MusicXML/MXL/MEI, фрагменты, проверка тактов.
 - `packages/practice-engine` — матчер нот (режимы `wait`/`tempo`), оценка попыток, статусы фрагментов, повторения, уроки, стрики.
 - `packages/notation-view` — бандл WebView с Verovio + протокол моста `protocol.ts`.
@@ -27,7 +27,7 @@ pnpm-монорепо + Turborepo. Пакеты `@piano/*`.
 - Сопоставление нот считается по нативным меткам времени MIDI на шкале аудио-часов, а не по времени прихода события в JS.
 - WebView нотного стана только рисует и подсвечивает; решения принимает `practice-engine`.
 - Offline-first: библиотека пьес хранится на сервере (источник правды), телефон держит её кэш в SQLite и синхронизирует по `updatedSince`; прогресс, попытки и стрики пока только на устройстве. Сущности имеют UUIDv7, `updatedAt`, `deletedAt`, попытки — append-only.
-- Внутренние пакеты подключаются из исходников (`exports` → `src/index.ts`), без шага сборки.
+- Внутренние пакеты подключаются из исходников (`exports` → `src/index.ts`), без шага сборки. Относительные импорты внутри пакетов — с суффиксом `.ts` (`./wait.ts`): `apps/api` запускает `contracts`, `score-core` и `practice-engine` прямо в Node, а тот только вырезает типы. По той же причине в этих пакетах нет `enum`, `namespace` и свойств в параметрах конструктора.
 - `nodeLinker: hoisted` в `pnpm-workspace.yaml` нужен для Metro, не меняй его.
 - UI-тексты и документация на русском, идентификаторы в коде на английском.
 - Коммиты по [Conventional Commits](https://www.conventionalcommits.org/ru/v1.0.0/): `<type>(<scope>): <описание>`. Тип и scope на английском (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `build`, `ci`; scope — имя приложения или пакета без `@piano/`: `mobile`, `api`, `score-core`, `omr-worker`, `roadmap` и т. п.), описание на русском, в повелительном наклонении, без точки в конце. Ломающие изменения помечаются `!` после типа или scope.

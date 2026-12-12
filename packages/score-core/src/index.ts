@@ -99,6 +99,6 @@ export function notesInRange(score: PracticeScore, range: MeasureRange, hands: H
   );
 }
 
-export { readMeasures } from './measures';
-export { scanMei, type MeiNote } from './mei';
-export { buildPracticeScore, type PracticeScoreInput, type TimemapEntry } from './practice-score';
+export { readMeasures } from './measures.ts';
+export { scanMei, type MeiNote } from './mei.ts';
+export { buildPracticeScore, type PracticeScoreInput, type TimemapEntry } from './practice-score.ts';

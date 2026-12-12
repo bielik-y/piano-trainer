@@ -5,11 +5,11 @@
  */
 import type { Hands, MeasureRange, PracticeScore } from '@piano/score-core';
 
-export * from './attempt';
-export * from './midi';
-export * from './pitch';
-export * from './progress';
-export * from './wait';
+export * from './attempt.ts';
+export * from './midi.ts';
+export * from './pitch.ts';
+export * from './progress.ts';
+export * from './wait.ts';
 
 // --- Ввод ---
 

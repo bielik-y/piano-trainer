@@ -4,7 +4,7 @@
  */
 import type { Hands } from '@piano/score-core';
 
-import type { WaitMatcher, WaitUpdate } from './wait';
+import type { WaitMatcher, WaitUpdate } from './wait.ts';
 
 /** Такт в попытке. */
 export interface MeasureResult {
@@ -66,10 +66,16 @@ export interface AttemptRecorderConfig {
   /** Матчер сразу после reset(): с его курсора начинается попытка. */
   matcher: WaitMatcher;
   hands: Hands;
+  /** Тактов в пьесе: такты без нот в конце засчитываются, когда пьеса сыграна до конца. */
+  measureCount: number;
 }
 
-/** Новый рекордер на каждую попытку: после «Играть» и после каждого «Заново». */
-export function createAttemptRecorder({ matcher, hands }: AttemptRecorderConfig): AttemptRecorder {
+/**
+ * Новый рекордер на каждую попытку: после «Играть» и после каждого «Заново».
+ * Такт без нот (пауза в обеих руках) пройден целиком, когда курсор прошёл его подряд: от доли
+ * перед ним к доле после него (с первой доли пьесы — и такты до неё, до конца — и такты после).
+ */
+export function createAttemptRecorder({ matcher, hands, measureCount }: AttemptRecorderConfig): AttemptRecorder {
   const { groups } = matcher;
   const startGroup = matcher.cursor();
   /** Сколько долей в такте — чтобы понять, что такт взят целиком. */
@@ -78,12 +84,23 @@ export function createAttemptRecorder({ matcher, hands }: AttemptRecorderConfig)
 
   const done = new Map<number, Set<number>>();
   const errors = new Map<number, number>();
+  /** Такты без нот, пройденные подряд. */
+  const rests = new Set<number>();
   let lastMeasure = groups[startGroup]?.measureIndex ?? groups.at(-1)?.measureIndex ?? 0;
+  /** Последняя взятая доля; -1 — с начала пьесы, -2 — ещё ничего (старт не с начала). */
+  let lastDone = startGroup === 0 ? -1 : -2;
+
+  /** Такты без нот между from и to (не включая их) пройдены. */
+  const passRests = (from: number, to: number) => {
+    for (let m = from + 1; m < to; m++) if (!groupsInMeasure.has(m)) rests.add(m);
+  };
 
   return {
     record(update) {
       if (update.completed) {
         const { measureIndex, index } = update.completed;
+        if (lastDone === index - 1) passRests(groups[index - 1]?.measureIndex ?? -1, measureIndex);
+        lastDone = index;
         let set = done.get(measureIndex);
         if (!set) done.set(measureIndex, (set = new Set()));
         set.add(index);
@@ -101,10 +118,12 @@ export function createAttemptRecorder({ matcher, hands }: AttemptRecorderConfig)
     finish(meta) {
       const summary = matcher.summary();
       if (summary.correct === 0) return null;
-      const indices = [...new Set([...done.keys(), ...errors.keys()])].sort((a, b) => a - b);
+      const reachedEnd = matcher.isComplete();
+      if (reachedEnd && lastDone === groups.length - 1) passRests(groups.at(-1)!.measureIndex, measureCount);
+      const indices = [...new Set([...done.keys(), ...errors.keys(), ...rests])].sort((a, b) => a - b);
       const measures = indices.map((index) => ({
         index,
-        complete: (done.get(index)?.size ?? 0) === groupsInMeasure.get(index),
+        complete: rests.has(index) || (done.get(index)?.size ?? 0) === groupsInMeasure.get(index),
         errors: errors.get(index) ?? 0,
       }));
       return {
@@ -112,9 +131,9 @@ export function createAttemptRecorder({ matcher, hands }: AttemptRecorderConfig)
         mode: 'wait',
         hands,
         free: summary.free,
-        startMeasure: groups[startGroup]?.measureIndex ?? lastMeasure,
-        endMeasure: lastMeasure,
-        reachedEnd: matcher.isComplete(),
+        startMeasure: Math.min(groups[startGroup]?.measureIndex ?? lastMeasure, indices[0] ?? Infinity),
+        endMeasure: Math.max(lastMeasure, indices.at(-1) ?? lastMeasure),
+        reachedEnd,
         measures,
         errors: summary.extra,
         missed: summary.missed,

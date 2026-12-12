@@ -1,4 +1,4 @@
-import type { Staff } from './index';
+import type { Staff } from './index.ts';
 
 /**
  * Нота MEI с тем, чего нет в timemap Verovio: нотоносец, такт, форшлаг, продолжение лиги, ступень по записи.

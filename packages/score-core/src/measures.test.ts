@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { readMeasures } from './measures';
+import { readMeasures } from './measures.ts';
 
 const fixture = (name: string) =>
   readFileSync(new URL(`../fixtures/${name}.musicxml`, import.meta.url), 'utf8');

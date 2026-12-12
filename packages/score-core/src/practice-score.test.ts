@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { notesInRange, readMeasures, type MeasureInfo } from './index';
-import { scanMei } from './mei';
-import { buildPracticeScore, type TimemapEntry } from './practice-score';
+import { notesInRange, readMeasures, type MeasureInfo } from './index.ts';
+import { scanMei } from './mei.ts';
+import { buildPracticeScore, type TimemapEntry } from './practice-score.ts';
 
 // MEI и timemap, которые Verovio 6.3 отдаёт для fixtures/wait-cases.musicxml (сокращено до нужного).
 const MEI = `<mei><music><body><mdiv><score>

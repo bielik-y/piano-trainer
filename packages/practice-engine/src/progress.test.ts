@@ -1,8 +1,6 @@
-import type { MeasureInfo, PracticeScore, ScoreNote } from '@piano/score-core';
 import { describe, expect, it } from 'vitest';
 
-import type { Attempt, MeasureResult } from './attempt';
-import { diatonicOf } from './pitch';
+import type { Attempt, MeasureResult } from './attempt.ts';
 import {
   checkErrorLimit,
   checkRun,
@@ -12,7 +10,7 @@ import {
   scoredMeasureIndices,
   WAIT_MASTERY,
   type MeasureProgress,
-} from './progress';
+} from './progress.ts';
 
 /** Пьеса из четырёх тактов 0–3. */
 const SCORED = [0, 1, 2, 3];
@@ -302,42 +300,12 @@ describe('nextHint', () => {
 });
 
 describe('scoredMeasureIndices', () => {
-  const m = (index: number): MeasureInfo => ({
-    index,
-    number: String(index + 1),
-    timeSig: { beats: 4, beatType: 4 },
-    fifths: 0,
-    startQ: index * 4,
-    durationQ: 4,
-  });
-  const n = (id: string, midi: number, measureIndex: number, extra: Partial<ScoreNote> = {}): ScoreNote => ({
-    id,
-    midi,
-    diatonic: diatonicOf(midi, 0),
-    staff: midi >= 60 ? 1 : 2,
-    measureIndex,
-    onsetQ: measureIndex * 4,
-    durationQ: 4,
-    tieContinuation: false,
-    grace: false,
-    ...extra,
-  });
-  const score: PracticeScore = {
-    measures: [0, 1, 2, 3].map(m),
-    tempoBpm: 100,
-    notes: [
-      n('a', 60, 0),
-      // такт 1 — пауза
-      n('b', 48, 2),
-      n('c', 60, 3, { tieContinuation: true }), // только продолжение лиги — играть нечего
-    ],
-  };
-
-  it('такты, где есть что играть двумя руками', () => {
-    expect(scoredMeasureIndices(score)).toEqual([0, 2]);
+  it('все такты пьесы', () => {
+    expect(scoredMeasureIndices(4)).toEqual([0, 1, 2, 3]);
+    expect(scoredMeasureIndices(0)).toEqual([]);
   });
 
   it('без тактов из unscoredMeasures', () => {
-    expect(scoredMeasureIndices(score, [2])).toEqual([0]);
+    expect(scoredMeasureIndices(4, [1, 3, 9])).toEqual([0, 2]);
   });
 });

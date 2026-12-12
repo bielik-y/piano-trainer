@@ -2,10 +2,7 @@
  * Разучивание композиции (ARCHITECTURE §5.3, docs/LEARN_PLAN.md): статусы тактов и пьесы —
  * чистые функции от журнала попыток. Ничего не хранится: клиент и сервер считают одинаково.
  */
-import type { PracticeScore } from '@piano/score-core';
-
-import type { Attempt } from './attempt';
-import { createWaitMatcher } from './wait';
+import type { Attempt } from './attempt.ts';
 
 /** Пороги разучивания; значения — дизайн-решения (ARCHITECTURE §5.3, «Откуда числа»). */
 export interface MasteryCriterion {
@@ -61,10 +58,14 @@ export interface PieceProgress {
 /** Что сделать дальше (ARCHITECTURE §5.3, «Что показывать пользователю»). */
 export type NextHint = 'not_started' | 'learning' | 'check_today' | 'check_tomorrow' | 'check_failed' | 'known';
 
-/** Такты, которые участвуют в прогрессе: есть ноты для двух рук и такт не из unscoredMeasures. */
-export function scoredMeasureIndices(score: PracticeScore, unscoredMeasures?: Iterable<number>): number[] {
-  const { groups } = createWaitMatcher({ score, hands: 'RL', unscoredMeasures });
-  return [...new Set(groups.map((g) => g.measureIndex))];
+/**
+ * Такты, которые участвуют в прогрессе: все такты пьесы, кроме unscoredMeasures. Такты без нот
+ * тоже: их засчитывает AttemptRecorder, когда курсор проходит их подряд. Клиент берёт число тактов
+ * из партитуры, сервер — measureCount пьесы.
+ */
+export function scoredMeasureIndices(measureCount: number, unscoredMeasures: Iterable<number> = []): number[] {
+  const unscored = new Set(unscoredMeasures);
+  return Array.from({ length: Math.max(0, measureCount) }, (_, i) => i).filter((i) => !unscored.has(i));
 }
 
 /** Порог ошибок прогона: max(2, ⌈тактов / 16⌉). */
@@ -84,15 +85,20 @@ export function sortAttempts(attempts: readonly Attempt[]): Attempt[] {
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** История тактов: по каждому — подряд идущие чистые разы с конца. */
+/**
+ * История тактов: по каждому — подряд идущие чистые разы с конца.
+ * Без свойств в параметрах конструктора: API запускает пакет в Node, а тот только вырезает типы.
+ */
 class MeasureLog {
   private readonly streak = new Map<number, number>();
   private readonly played = new Set<number>();
+  private readonly scored: readonly number[];
+  private readonly criterion: MasteryCriterion;
 
-  constructor(
-    private readonly scored: readonly number[],
-    private readonly criterion: MasteryCriterion,
-  ) {}
+  constructor(scored: readonly number[], criterion: MasteryCriterion) {
+    this.scored = scored;
+    this.criterion = criterion;
+  }
 
   /** Учесть засчитанную попытку: только такты, сыгранные целиком. */
   push(attempt: Attempt) {

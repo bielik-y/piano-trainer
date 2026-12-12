@@ -1,4 +1,4 @@
-import type { MeasureInfo, TimeSignature } from './index';
+import type { MeasureInfo, TimeSignature } from './index.ts';
 
 const DEFAULT_TIME: TimeSignature = { beats: 4, beatType: 4 };
 

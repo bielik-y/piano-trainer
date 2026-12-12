@@ -9,7 +9,7 @@ import {
   noteName,
   releaseAll,
   type InputEvent,
-} from './midi';
+} from './midi.ts';
 
 describe('decodeMidiMessage', () => {
   it('Note On с силой — нажатие', () => {

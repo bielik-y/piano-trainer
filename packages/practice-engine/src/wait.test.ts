@@ -1,9 +1,9 @@
 import type { MeasureInfo, PracticeScore, ScoreNote, Staff } from '@piano/score-core';
 import { describe, expect, it } from 'vitest';
 
-import type { InputEvent } from './midi';
-import { diatonicOf, stepsFrom } from './pitch';
-import { createWaitMatcher } from './wait';
+import type { InputEvent } from './midi.ts';
+import { diatonicOf, stepsFrom } from './pitch.ts';
+import { createWaitMatcher } from './wait.ts';
 
 /*
  * Та же музыка, что в packages/score-core/fixtures/wait-cases.musicxml (соль мажор, 4/4):

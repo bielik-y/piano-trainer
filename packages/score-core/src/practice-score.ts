@@ -1,5 +1,5 @@
-import type { MeasureInfo, PracticeScore, ScoreNote } from './index';
-import type { MeiNote } from './mei';
+import type { MeasureInfo, PracticeScore, ScoreNote } from './index.ts';
+import type { MeiNote } from './mei.ts';
 
 /** Запись timemap Verovio (`renderToTimemap()`): что начинает и заканчивает звучать в момент qstamp. */
 export interface TimemapEntry {

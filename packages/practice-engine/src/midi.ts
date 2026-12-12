@@ -2,7 +2,7 @@
  * Разбор сообщений MIDI с пианино и состояние клавиатуры (что нажато, педаль, последняя нота).
  * Чистые функции: одинаково работают для нативного модуля и экранной клавиатуры.
  */
-import type { NoteEvent } from './index';
+import type { NoteEvent } from './index.ts';
 
 /** Правая педаль (sustain, CC64). value 0–127; нажата при value ≥ 64. */
 export interface PedalEvent {

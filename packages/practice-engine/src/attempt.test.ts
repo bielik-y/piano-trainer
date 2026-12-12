@@ -1,10 +1,10 @@
 import type { MeasureInfo, PracticeScore, ScoreNote } from '@piano/score-core';
 import { describe, expect, it } from 'vitest';
 
-import { createAttemptRecorder, type AttemptMeta } from './attempt';
-import type { InputEvent } from './midi';
-import { diatonicOf } from './pitch';
-import { createWaitMatcher } from './wait';
+import { createAttemptRecorder, type AttemptMeta } from './attempt.ts';
+import type { InputEvent } from './midi.ts';
+import { diatonicOf } from './pitch.ts';
+import { createWaitMatcher } from './wait.ts';
 
 /*
  * Три такта 2/4: в каждом две доли — RH и LH вместе (до⁵ + до³, ре⁵ + ре³ и т. д.).
@@ -45,7 +45,7 @@ const on = (midi: number): InputEvent => ({ type: 'on', midi, velocity: 80, t: (
 function setup(startMeasure = 0) {
   const matcher = createWaitMatcher({ score: SCORE, hands: 'RL' });
   matcher.reset(matcher.groupAt(startMeasure));
-  const recorder = createAttemptRecorder({ matcher, hands: 'RL' });
+  const recorder = createAttemptRecorder({ matcher, hands: 'RL', measureCount: 3 });
   const press = (midi: number) => recorder.record(matcher.feed(on(midi)));
   /** Сыграть текущую долю целиком. */
   const playGroup = () => {
@@ -103,7 +103,7 @@ describe('createAttemptRecorder', () => {
   it('старт со второй доли такта — этот такт не целиком', () => {
     const matcher = createWaitMatcher({ score: SCORE, hands: 'RL' });
     matcher.reset(1);
-    const recorder = createAttemptRecorder({ matcher, hands: 'RL' });
+    const recorder = createAttemptRecorder({ matcher, hands: 'RL', measureCount: 3 });
     for (let i = 0; i < 3; i++) for (const midi of matcher.current()!.midis) recorder.record(matcher.feed(on(midi)));
     expect(recorder.finish(META)!.measures).toEqual([
       { index: 0, complete: false, errors: 0 },
@@ -122,7 +122,7 @@ describe('createAttemptRecorder', () => {
 
   it('одна рука — hands из конфига', () => {
     const matcher = createWaitMatcher({ score: SCORE, hands: 'R' });
-    const recorder = createAttemptRecorder({ matcher, hands: 'R' });
+    const recorder = createAttemptRecorder({ matcher, hands: 'R', measureCount: 3 });
     recorder.record(matcher.feed(on(72)));
     expect(recorder.finish(META)).toMatchObject({ hands: 'R', measures: [{ index: 0, complete: false, errors: 0 }] });
   });
@@ -139,5 +139,58 @@ describe('createAttemptRecorder', () => {
     playGroup();
     const meta = { ...META, dayFirst: true };
     expect(recorder.finish(meta)).toMatchObject(meta);
+  });
+
+  describe('такты без нот', () => {
+    /* Пять тактов: ноты только в тактах 1 и 3 (по доле), такты 0, 2, 4 — паузы. */
+    const restScore: PracticeScore = {
+      measures: [0, 1, 2, 3, 4].map((index) => ({ ...measures[0]!, index, number: String(index + 1), startQ: index * 2 })),
+      tempoBpm: 100,
+      notes: [
+        { ...note('a', 72, 1, 2), measureIndex: 1 },
+        { ...note('b', 76, 1, 6), measureIndex: 3 },
+      ],
+    };
+    const restSetup = (startMeasure = 0) => {
+      const matcher = createWaitMatcher({ score: restScore, hands: 'RL' });
+      matcher.reset(matcher.groupAt(startMeasure));
+      const recorder = createAttemptRecorder({ matcher, hands: 'RL', measureCount: 5 });
+      const play = () => recorder.record(matcher.feed(on(matcher.current()!.midis[0]!)));
+      return { matcher, recorder, play };
+    };
+
+    it('вся пьеса подряд — паузы до, между и после нот пройдены', () => {
+      const { recorder, play } = restSetup();
+      play();
+      play();
+      const a = recorder.finish(META)!;
+      expect(a.measures.map((m) => [m.index, m.complete])).toEqual([
+        [0, true],
+        [1, true],
+        [2, true],
+        [3, true],
+        [4, true],
+      ]);
+      expect(a).toMatchObject({ startMeasure: 0, endMeasure: 4, reachedEnd: true });
+    });
+
+    it('не до конца — паузы после последней взятой доли не пройдены', () => {
+      const { recorder, play } = restSetup();
+      play();
+      expect(recorder.finish(META)!.measures.map((m) => m.index)).toEqual([0, 1]);
+    });
+
+    it('старт не с начала — паузы перед первой долей не пройдены', () => {
+      const { recorder, play } = restSetup(2);
+      play();
+      expect(recorder.finish(META)!.measures.map((m) => m.index)).toEqual([3, 4]);
+    });
+
+    it('после перехода к такту паузы на пропущенном участке не пройдены', () => {
+      const { matcher, recorder } = restSetup();
+      matcher.seek(1);
+      recorder.record(matcher.feed(on(76)));
+      expect(recorder.finish(META)!.measures.map((m) => m.index)).toEqual([3, 4]);
+    });
   });
 });
