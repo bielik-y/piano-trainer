@@ -69,7 +69,7 @@ Append-only, без `updatedAt`/`deletedAt`. При мягком удалени�
 | Метод | Путь | Что |
 |---|---|---|
 | POST | `/v1/attempts` | `{attempts: Attempt[]}` пачкой до 50 → 200 `{saved: id[]}`; повтор id — не ошибка |
-| GET | `/v1/pieces/:id/progress` | `{measures: [{index, status, cleanInLast3}], piece: PieceProgress}` |
+| GET | `/v1/pieces/:id/progress` | `{measures: [{index, status, cleanInRow}], piece: PieceProgress}` |
 | GET | `/v1/pieces` | у каждой пьесы поле `progress: PieceProgress` |
 
 `PieceProgress` (zod в `packages/contracts`):
@@ -78,20 +78,22 @@ Append-only, без `updatedAt`/`deletedAt`. При мягком удалени�
 - `knownMeasures` — «52», `scoredMeasures` — «из 73»;
 - `allKnown` — все такты «знаю ноты» → «Нужна проверка»;
 - `lastPlayedAt` — любая попытка, для «сегодня уже играли»;
+- `lastCountedAt` — последняя засчитанная попытка: провал прогона показываем, пока после него не было засчитанной;
 - `lastCheck` — последний проверочный прогон: `{at, errors, limit, passed, badMeasures}` или null;
-- `knownSince` — дата прохождения прогона.
+- `knownSince` — локальная дата прохождения прогона.
 
 ## 5. Что меняется по пакетам
 
 ### `packages/practice-engine`
 
-- `AttemptRecorder` (`attempt.ts`): подписывается на `WaitUpdate`, копит по такту `complete` (все ноты такта взяты) и `errors` (неверные нажатия, пока курсор в такте); `finish(reason: 'end' | 'back' | 'restart')` → `Attempt` или `null`, если ничего не сыграно. `seek` ставит `free`.
+- `AttemptRecorder` (`attempt.ts`): `createAttemptRecorder({matcher, hands})` — новый на каждую попытку, сразу после `matcher.reset()`; `record(update)` копит по такту `complete` (все доли такта взяты в этой попытке) и `errors` (неверные нажатия, пока курсор в такте); `finish(meta)` → `Attempt` или `null`, если не взято ни одной ноты. `meta` — то, что знает только экран: `id`, `pieceId`, `dayFirst`, `localDate`, `createdAt`. `free` и `reachedEnd` берутся из матчера, поэтому причина конца попытки не нужна.
 - `progress.ts` — чистые функции от журнала:
-  - `measureStatuses(attempts, scoredMeasures, criterion)` → по такту `not_started | learning | known` и число чистых из последних 3;
-  - `checkRun(attempt, statusesBefore, criterion)` → проверочный ли это прогон и пройден ли (условия ARCHITECTURE §5.3);
+  - `scoredMeasureIndices(score, unscoredMeasures)` — оцениваемые такты: есть что играть двумя руками (такты-паузы в прогрессе не участвуют);
+  - `measureStatuses(attempts, scoredMeasures, criterion)` → по такту `not_started | learning | known` и `cleanInRow` — сколько последних раз подряд чисто (0–3, «2 из 3»);
+  - `checkRun(attempt, statusesBefore, criterion)` → проверочный ли это прогон и пройден ли (условия ARCHITECTURE §5.3; «от первого такта до конца» — каждый оцениваемый такт сыгран в попытке целиком);
   - `pieceProgress(attempts, scoredMeasures, criterion)` → `PieceProgress`;
   - `nextHint(progress, playedToday)` → `not_started | learning | check_today | check_tomorrow | check_failed | known`.
-- `MasteryCriterion` для `wait`: `{ cleanInRow: 3, checkErrorsMin: 2, checkMeasuresPerError: 16 }` вместо `DEFAULT_MASTERY` с режимом `tempo` (им никто не пользуется).
+- `MasteryCriterion` для `wait` — `WAIT_MASTERY = { cleanInRow: 3, checkErrorsMin: 2, checkMeasuresPerError: 16 }`, порог прогона — `checkErrorLimit`; прежний `DEFAULT_MASTERY` с режимом `tempo` удалён (им никто не пользовался).
 - Тесты на фикстурах: 3 чистых подряд → «знаю»; ошибка в выученном → «разучиваю»; одна рука и `free` не считаются; такт, сыгранный не целиком, не считается; прогон — каждое условие по отдельности (не все выучены, не первая за день, не с 1-го такта, не до конца, ошибок больше порога), порог для 32/48/73 тактов; провал прогона возвращает такты с ошибками в «разучиваю»; «Знаю ноты» не откатывается.
 
 ### `packages/contracts`

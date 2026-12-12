@@ -5,8 +5,10 @@
  */
 import type { Hands, MeasureRange, PracticeScore } from '@piano/score-core';
 
+export * from './attempt';
 export * from './midi';
 export * from './pitch';
+export * from './progress';
 export * from './wait';
 
 // --- Ввод ---
@@ -70,21 +72,9 @@ export interface AttemptSummary {
 
 // --- Прогресс ---
 
+// Разучивание композиции (статусы тактов и пьесы, критерий) — progress.ts; попытка — attempt.ts.
+
 export type FragmentStatus = 'not_started' | 'learning' | 'learned' | 'needs_review';
-
-export interface MasteryCriterion {
-  consecutivePasses: number;
-  minNoteAccuracy: number;
-  minTempoPct: number;
-  mode: PracticeMode;
-}
-
-export const DEFAULT_MASTERY: MasteryCriterion = {
-  consecutivePasses: 3,
-  minNoteAccuracy: 0.95,
-  minTempoPct: 1,
-  mode: 'tempo',
-};
 
 export interface ReviewState {
   dueAt: Date;
