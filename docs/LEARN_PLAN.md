@@ -60,7 +60,8 @@
 | `note_accuracy` | REAL | 0–1 |
 | `duration_ms` | INT | длительность |
 | `local_date` | TEXT | `YYYY-MM-DD` по часам устройства |
-| `created_at` | TEXT | время устройства, ISO |
+| `created_at` | TEXT | время устройства, ISO в UTC: по нему упорядочен журнал |
+| `received_at` | TEXT | когда попытка дошла до сервера |
 
 Append-only, без `updatedAt`/`deletedAt`. При мягком удалении пьесы попытки остаются.
 
@@ -68,7 +69,7 @@ Append-only, без `updatedAt`/`deletedAt`. При мягком удалени�
 
 | Метод | Путь | Что |
 |---|---|---|
-| POST | `/v1/attempts` | `{attempts: Attempt[]}` пачкой до 50 → 200 `{saved: id[]}`; повтор id — не ошибка |
+| POST | `/v1/attempts` | `{attempts: Attempt[]}` пачкой до 50 → 200 `{saved: id[], rejected: [{id, code}]}`; повтор id — снова в `saved`; оба списка убираются из очереди |
 | GET | `/v1/pieces/:id/progress` | `{measures: [{index, status, cleanInRow}], piece: PieceProgress}` |
 | GET | `/v1/pieces` | у каждой пьесы поле `progress: PieceProgress` |
 
@@ -86,9 +87,9 @@ Append-only, без `updatedAt`/`deletedAt`. При мягком удалени�
 
 ### `packages/practice-engine`
 
-- `AttemptRecorder` (`attempt.ts`): `createAttemptRecorder({matcher, hands})` — новый на каждую попытку, сразу после `matcher.reset()`; `record(update)` копит по такту `complete` (все доли такта взяты в этой попытке) и `errors` (неверные нажатия, пока курсор в такте); `finish(meta)` → `Attempt` или `null`, если не взято ни одной ноты. `meta` — то, что знает только экран: `id`, `pieceId`, `dayFirst`, `localDate`, `createdAt`. `free` и `reachedEnd` берутся из матчера, поэтому причина конца попытки не нужна.
+- `AttemptRecorder` (`attempt.ts`): `createAttemptRecorder({matcher, hands, measureCount})` — новый на каждую попытку, сразу после `matcher.reset()`; `record(update)` копит по такту `complete` (все доли такта взяты в этой попытке) и `errors` (неверные нажатия, пока курсор в такте); `finish(meta)` → `Attempt` или `null`, если не взято ни одной ноты. `meta` — то, что знает только экран: `id`, `pieceId`, `dayFirst`, `localDate`, `createdAt`. `free` и `reachedEnd` берутся из матчера, поэтому причина конца попытки не нужна. Такт без нот засчитывается целиком и чисто, когда курсор прошёл его подряд (с первой доли пьесы — и такты до неё, до конца пьесы — и такты после последней доли).
 - `progress.ts` — чистые функции от журнала:
-  - `scoredMeasureIndices(score, unscoredMeasures)` — оцениваемые такты: есть что играть двумя руками (такты-паузы в прогрессе не участвуют);
+  - `scoredMeasureIndices(measureCount, unscoredMeasures)` — оцениваемые такты: все такты пьесы (у сервера есть только `measureCount`, а карта тактов показывает все); `unscoredMeasures` пока не передаём;
   - `measureStatuses(attempts, scoredMeasures, criterion)` → по такту `not_started | learning | known` и `cleanInRow` — сколько последних раз подряд чисто (0–3, «2 из 3»);
   - `checkRun(attempt, statusesBefore, criterion)` → проверочный ли это прогон и пройден ли (условия ARCHITECTURE §5.3; «от первого такта до конца» — каждый оцениваемый такт сыгран в попытке целиком);
   - `pieceProgress(attempts, scoredMeasures, criterion)` → `PieceProgress`;
@@ -103,10 +104,11 @@ Append-only, без `updatedAt`/`deletedAt`. При мягком удалени�
 
 ### `apps/api`
 
-- Модуль `attempts`: `POST /v1/attempts` (только после входа, 403 `login_required`; чужая или удалённая пьеса — 404), идемпотентность по `id`.
+- Модуль `attempts` (`src/attempts`, подключён в `PiecesModule`: попыткам нужны пьесы, пьесам — прогресс): `POST /v1/attempts` (только после входа, 403 `login_required`), идемпотентность по `id`. Попытки чужой или несуществующей пьесы — в `rejected` (`piece_not_found`), а не 404 на всю пачку: иначе очередь на устройстве застряла бы навсегда. Попытки своей удалённой пьесы сохраняются. Новые попытки ставят пьесе `lastPracticedAt` и `updatedAt`.
 - `pieces`: `progress` в списке и в `GET /v1/pieces/:id`, `GET /v1/pieces/:id/progress`. Считается функциями `practice-engine` по попыткам пьесы; число тактов — из пьесы.
 - e2e-тесты: сохранение, повтор, прогресс после серии попыток, чужая пьеса.
-- Вход по одной почте: экран входа — только шаг «Почта», `/v1/auth/login {email}` (или `verify` без кода).
+- Вход по одной почте: `POST /v1/auth/login {email}`, экран входа — только шаг «Почта». `/auth/code` и `/auth/verify` остаются для возврата кода.
+- `apps/api` запускает `practice-engine` и `score-core` из исходников прямо в Node: относительные импорты в пакетах — с суффиксом `.ts`, в `tsconfig.base.json` — `allowImportingTsExtensions`, в `apps/api` — `rewriteRelativeImportExtensions`.
 
 ### `apps/web`
 
@@ -152,8 +154,8 @@ Append-only, без `updatedAt`/`deletedAt`. При мягком удалени�
 
 ## 7. Работа по блокам
 
-1. **Движок.** `AttemptRecorder`, `progress.ts`, критерий для `wait`, тесты. Готово, когда `pnpm test` в `practice-engine` зелёный и все случаи §5 покрыты.
-2. **Сервер.** Контракты, миграция, модуль `attempts`, `progress` в пьесах, вход по одной почте, e2e. Готово, когда в Swagger серия попыток даёт ожидаемые статусы.
+1. ✅ **Движок** (2026-12-12). `AttemptRecorder`, `progress.ts`, критерий для `wait`, тесты. Готово, когда `pnpm test` в `practice-engine` зелёный и все случаи §5 покрыты.
+2. ✅ **Сервер** (2026-12-12). Контракты, миграция, модуль `attempts`, `progress` в пьесах, вход по одной почте, e2e. Готово, когда в Swagger серия попыток даёт ожидаемые статусы — проверено e2e-тестами (`apps/api/test/attempts.e2e-spec.ts`).
 3. **Запись попыток.** Очередь в `apps/web`, `AttemptRecorder` на экране «Учить», итог попытки. Готово, когда после игры попытка видна на сервере, а без сети уходит позже.
 4. **Статусы в библиотеке и шторке.** Тег, «N из M», карта тактов, подсказки, «Начать проверку», справка.
 5. **«Учить»: перед игрой и лента тактов.**
