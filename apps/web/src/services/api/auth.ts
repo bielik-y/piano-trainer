@@ -1,4 +1,4 @@
-import { LoginCodeSent, Session } from '@piano/contracts';
+import { Session } from '@piano/contracts';
 
 import { apiJson, apiSend } from './client';
 
@@ -7,14 +7,12 @@ export function fetchSession(): Promise<Session> {
   return apiJson(Session, '/auth/session');
 }
 
-/** POST /v1/auth/code: прислать код из 6 цифр на почту. */
-export function requestLoginCode(email: string): Promise<LoginCodeSent> {
-  return apiJson(LoginCodeSent, '/auth/code', { method: 'POST', body: { email } });
-}
-
-/** POST /v1/auth/verify: войти по коду из письма. */
-export function verifyLoginCode(email: string, code: string): Promise<Session> {
-  return apiJson(Session, '/auth/verify', { method: 'POST', body: { email, code } });
+/**
+ * POST /v1/auth/login: войти по одной почте, без кода (решение 2026-12-11). Вход кодом из письма
+ * (`/auth/code`, `/auth/verify`) сервер умеет, экран вернёт его позже.
+ */
+export function loginByEmail(email: string): Promise<Session> {
+  return apiJson(Session, '/auth/login', { method: 'POST', body: { email } });
 }
 
 export function logout(): Promise<void> {
