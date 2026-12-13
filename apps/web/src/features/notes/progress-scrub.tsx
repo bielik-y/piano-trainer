@@ -1,3 +1,4 @@
+import type { MeasureStatus } from '@piano/contracts';
 import { useRef, useState, type PointerEvent } from 'react';
 
 import { cx } from '@/ui';
@@ -21,14 +22,21 @@ type Props = {
   onStep: (direction: 1 | -1) => void;
   /** Где мы сейчас («Такты 10–12 из 92»). */
   valueText: string;
+  /**
+   * Лента тактов («Учить», холст «Учить — лента тактов во время игры»): сегмент на такт в цвете статуса,
+   * текущий такт в рамке. Без неё — тонкая синяя полоска заполнения.
+   */
+  strip?: { statuses: readonly MeasureStatus[]; current: number };
 };
+
+const SEGMENT_CLASS: Record<MeasureStatus, string | undefined> = { known: s.segKnown, learning: s.segLearning, not_started: undefined };
 
 /**
  * Полоска прогресса по тактам, она же перемотка (горизонтальный экран «Ноты», как в apps/mobile): тап по
  * месту переносит к такту в этом месте, протяжка двигает заполнение и показывает номер такта над пальцем,
  * ноты переезжают при отпускании (иначе Verovio перерисовывал бы страницы на каждом движении).
  */
-export function ProgressScrub({ fraction, count, labelFor, onSeek, onStep, valueText }: Props) {
+export function ProgressScrub({ fraction, count, labelFor, onSeek, onStep, valueText, strip }: Props) {
   const zone = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ index: number; x: number } | null>(null);
   const target = useRef<number | null>(null);
@@ -82,9 +90,17 @@ export function ProgressScrub({ fraction, count, labelFor, onSeek, onStep, value
         if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') onStep(-1);
       }}
     >
-      <div className={s.scrubBar}>
-        <i style={{ width: `${shown * 100}%` }} />
-      </div>
+      {strip ? (
+        <div className={s.strip} aria-hidden="true">
+          {Array.from({ length: count }, (_, i) => (
+            <i key={i} className={cx(SEGMENT_CLASS[strip.statuses[i] ?? 'not_started'], i === (drag?.index ?? strip.current) && s.segCurrent)} />
+          ))}
+        </div>
+      ) : (
+        <div className={s.scrubBar}>
+          <i style={{ width: `${shown * 100}%` }} />
+        </div>
+      )}
       {drag ? (
         <span className={s.scrubLabel} style={{ left: drag.x - LABEL_W / 2 }} aria-hidden="true">
           Такт {labelFor(drag.index)}

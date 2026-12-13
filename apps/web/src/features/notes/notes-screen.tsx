@@ -1,3 +1,5 @@
+import type { MeasureStatus } from '@piano/contracts';
+import { checkErrorLimit, type ProgressDetails } from '@piano/practice-engine';
 import type { MeasureInfo } from '@piano/score-core';
 import {
   deviceOrientation,
@@ -15,20 +17,22 @@ import { useParams, useSearchParams } from 'react-router';
 
 import { useGoBack } from '@/app/navigation';
 import { AttemptSummaryPanel } from '@/features/practice/attempt-summary';
+import { BeforePlayPanel, beforeText } from '@/features/practice/before-play';
 import { usePracticeHands } from '@/features/practice/hands';
 import { DevKeyboard, PracticePlaques } from '@/features/practice/practice-parts';
 import practiceStyles from '@/features/practice/practice.module.css';
 import { summarize, type AttemptSummary } from '@/features/practice/summary';
 import { useWaitSession } from '@/features/practice/use-wait-session';
 import { usePieceDetails, useRecordAttempt } from '@/features/progress/queries';
+import { pieceHint, playedToday } from '@/features/progress/status';
 import { requestErrorText } from '@/features/library/errors';
 import { usePieces } from '@/features/library/queries';
 import { useReducedMotion } from '@/hooks/use-media';
 import { useTitle } from '@/hooks/use-title';
 import { useViewport } from '@/hooks/use-viewport';
-import { isDayFirst } from '@/services/attempt-queue';
+import { attemptQueue, isDayFirst } from '@/services/attempt-queue';
 import { useKeepAwake } from '@/services/keep-awake';
-import { instrument, useInstrument } from '@/services/midi/instrument';
+import { instrument, subscribeInput, useInstrument } from '@/services/midi/instrument';
 import { VIRTUAL_DEVICE } from '@/services/midi/virtual';
 import { NotationFrame, type NotationHandle, type ViewToHostMessage } from '@/services/notation/notation-frame';
 import { localDate, uuidv7 } from '@/services/uuid';
@@ -223,6 +227,14 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
   measuresNow.current = measures;
   const recordAttempt = useRecordAttempt();
   const [summary, setSummary] = useState<AttemptSummary | null>(null);
+  // «Перед игрой»: при открытии и после «Заново», пока не нажата «Играть» или первая нота с пианино.
+  const [before, setBefore] = useState(practice);
+  useEffect(() => {
+    if (!practice || !before) return;
+    return subscribeInput((events) => {
+      if (events.some((e) => e.type === 'on')) setBefore(false);
+    });
+  }, [practice, before]);
 
   const session = useWaitSession({
     enabled: practice,
@@ -401,10 +413,36 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
   const tempo = piece?.tempoBpm ? `♩ ${piece.tempoBpm}` : null;
 
   const status = session.status;
+  /** «Заново» и «Ещё раз»: новая попытка и снова «Перед игрой». */
+  const again = () => {
+    session.restart();
+    setBefore(true);
+  };
+  // Лента тактов и мини-карта: цвета статусов не меняются во время игры, только после попытки (решение
+  // 2026-12-09) — пока попытка идёт, держим снимок, сделанный до неё.
+  const playing = practice && !before && !summary && status !== null && !status.complete;
+  const frozen = useRef<ProgressDetails | null>(null);
+  if (!playing || frozen.current === null) frozen.current = details.data;
+  const statuses: MeasureStatus[] | null =
+    practice && measures
+      ? (() => {
+          const byIndex = new Map(frozen.current?.measures.map((m) => [m.index, m.status]));
+          return measures.map((_, i) => byIndex.get(i) ?? 'not_started');
+        })()
+      : null;
+  const learnProgress = details.data?.piece ?? piece?.progress ?? null;
+  const fromSaved = !params.has('from') && startMeasure > 0;
+  const beforeHintText = learnProgress
+    ? beforeText(pieceHint(learnProgress, playedToday(learnProgress, attemptQueue.lastPlayedDay(pieceId)), checkErrorLimit(learnProgress.scoredMeasures)), {
+        label: measures?.[startMeasure]?.number ?? String(startMeasure + 1),
+        first: startMeasure === 0,
+        fromSaved,
+      })
+    : 'Сыграйте каждый такт 3 раза подряд без ошибок — он станет зелёным.';
   const practicePlaques = practice ? <PracticePlaques status={status} hands={hands} measures={measures} compact={vertical} /> : null;
   const seek = practice ? session.seekMeasure : navigateToMeasure;
   const restartButton = (size: 50 | 52) => (
-    <RoundButton label="Заново: с такта, с которого начали" size={size} onClick={session.restart} disabled={!status}>
+    <RoundButton label="Заново: с такта, с которого начали" size={size} onClick={again} disabled={!status}>
       <RestartIcon size={22} />
     </RoundButton>
   );
@@ -520,7 +558,19 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
             {practicePlaques}
           </div>
           <div className={s.vFoot} style={{ bottom: insets.bottom + 8 }}>
-            <ProgressBar value={fraction} label="Положение в пьесе" />
+            {practice && statuses ? (
+              <ProgressScrub
+                fraction={fraction}
+                count={measures?.length ?? 0}
+                labelFor={(i) => measures?.[i]?.number ?? String(i + 1)}
+                onSeek={seek}
+                onStep={(d) => session.seekMeasure(Math.min(Math.max((status?.measure ?? 0) + d, 0), Math.max((measures?.length ?? 1) - 1, 0)))}
+                valueText={`Такт ${measures?.[status?.measure ?? 0]?.number ?? ''} из ${total}`}
+                strip={{ statuses, current: status?.measure ?? 0 }}
+              />
+            ) : (
+              <ProgressBar value={fraction} label="Положение в пьесе" />
+            )}
             {practice ? (
               <span className={cx(practiceStyles.footButtons, s.fades, panelOpen && s.hidden)}>
                 {import.meta.env.DEV ? (
@@ -569,6 +619,7 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
                       : goPrev()
               }
               valueText={range && measures ? `Такты ${measures[range.first]?.number ?? ''}–${measures[range.last]?.number ?? ''} из ${total}` : 'Ноты загружаются'}
+              strip={statuses ? { statuses, current: status?.measure ?? 0 } : undefined}
             />
           </div>
           {/* Пока открыта панель настроек, колонку прячем: она легла бы поверх панели. */}
@@ -639,8 +690,21 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
           onClose={() => setSummary(null)}
           onAgain={() => {
             setSummary(null);
-            session.restart();
+            again();
           }}
+        />
+      ) : null}
+
+      {practice && before && status && !summary ? (
+        <BeforePlayPanel
+          title={piece?.title ?? 'Учить'}
+          progress={learnProgress}
+          statuses={details.data ? statuses : null}
+          current={startMeasure}
+          text={beforeHintText}
+          hands={hands}
+          onHands={setHands}
+          onPlay={() => setBefore(false)}
         />
       ) : null}
 

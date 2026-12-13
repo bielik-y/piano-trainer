@@ -200,6 +200,43 @@
   pointer-events: none;
 }
 
+/* Лента тактов («Учить»): сегмент на такт, цвета статусов, текущий — выше и в синей рамке. */
+.strip {
+  flex: 1;
+  min-width: 0;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.strip i {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  border-radius: 2px;
+  background: rgba(60, 50, 35, 0.14);
+  transition: background-color 0.4s var(--ease-out);
+}
+.strip i.segKnown {
+  background: rgba(35, 149, 90, 0.55);
+}
+.strip i.segLearning {
+  background: rgba(30, 79, 216, 0.42);
+}
+.strip i.segCurrent {
+  height: 14px;
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--blue);
+}
+.scrub:focus-visible .strip {
+  outline: 3px solid rgba(30, 79, 216, 0.35);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
 /* Заготовка стана, пока ноты загружаются */
 .skeleton {
   position: absolute;

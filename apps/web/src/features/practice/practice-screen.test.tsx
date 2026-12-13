@@ -184,7 +184,8 @@ describe('экран «Учить»', () => {
     await waitFor(() => expect(localStorage.getItem('attempt-queue')).toBe('[]'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Ещё раз' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Итог попытки' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Перед игрой' })).toBeTruthy();
     expect(last('practiceCursor')).toMatchObject({ ids: ['a'] });
   });
 
@@ -197,7 +198,43 @@ describe('экран «Учить»', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Заново/ }));
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toMatchObject({ reachedEnd: false });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Итог попытки' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Перед игрой' })).toBeTruthy();
+  });
+
+  it('«Перед игрой»: при открытии — статус и подсказка; закрывается «Играть» или первой нотой; руки по кругу', async () => {
+    await instrument.connect(VIRTUAL_DEVICE);
+    localStorage.setItem(`notes-position:${piece.id}`, '1');
+    const { reply } = await open(`/piece/${piece.id}/practice`);
+    reply({ type: 'loaded', measureCount: 2, measures, loadMs: 1 });
+    reply({ type: 'practiceScore', score: SCORE, ms: 1 });
+    const panel = await screen.findByRole('dialog', { name: 'Перед игрой' });
+    expect(panel.textContent).toContain('Этюд');
+    expect(panel.textContent).toContain('Откройте «Учить» и сыграйте пьесу двумя руками. Начнём с такта 2: там вы остановились.');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Руки: обе руки/ }));
+    expect(localStorage.getItem('practice-hands')).toBe('R');
+    fireEvent.click(screen.getByRole('button', { name: /^Руки: правая рука/ }));
+    expect(localStorage.getItem('practice-hands')).toBe('L');
+    fireEvent.click(screen.getByRole('button', { name: /^Руки: левая рука/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Играть' }));
+    expect(screen.queryByRole('dialog', { name: 'Перед игрой' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Заново/ }));
+    expect(screen.getByRole('dialog', { name: 'Перед игрой' })).toBeTruthy();
+    act(() => virtualInput!.press(64)); // первая нота с пианино (такт 2) — карточка закрывается, нота засчитана
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Перед игрой' })).toBeNull());
+  });
+
+  it('лента тактов вместо перемотки: сегмент на такт, текущий в рамке', async () => {
+    const { reply } = await open(`/piece/${piece.id}/practice`);
+    reply({ type: 'loaded', measureCount: 2, measures, loadMs: 1 });
+    reply({ type: 'practiceScore', score: SCORE, ms: 1 });
+    const slider = screen.getAllByRole('slider', { name: 'Положение в пьесе' })[0]!;
+    const segments = slider.querySelectorAll('i');
+    expect(segments).toHaveLength(2);
+    expect(segments[0]!.className).toMatch(/segCurrent/);
   });
 
   it('настройки: «Руки» вместо «Листания»; смена рук сохраняется', async () => {
