@@ -11,7 +11,7 @@ import {
   type Flip,
 } from '@piano/notation-view/paging';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 
 import { useGoBack } from '@/app/navigation';
 import { AttemptSummaryPanel } from '@/features/practice/attempt-summary';
@@ -128,7 +128,13 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
   // В игре только страницы (и колонка строк вертикально): за курсором лента пока не следит.
   const flip: Flip = practice ? 'pages' : settings.flip;
   // Игра начинается с места, где остановились в нотах (решение 1 плана); «Заново» ведёт туда же.
-  const [startMeasure] = useState(() => (practice ? readPosition(pieceId) : 0));
+  // ?from=N — с такта N: «Начать проверку» в шторке запускает прогон с первого такта.
+  const [params] = useSearchParams();
+  const [startMeasure] = useState(() => {
+    if (!practice) return 0;
+    const from = Number(params.get('from'));
+    return params.has('from') && Number.isInteger(from) && from >= 0 ? from : readPosition(pieceId);
+  });
   const { hands, setHands } = usePracticeHands();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const connection = useInstrument((st) => st.state);

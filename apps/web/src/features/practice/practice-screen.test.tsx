@@ -132,6 +132,14 @@ describe('экран «Учить»', () => {
     expect(screen.getByRole('link', { name: /Пианино не подключено/ })).toBeTruthy();
   });
 
+  it('«Начать проверку» (?from=0) — старт с первого такта, а не с места в нотах', async () => {
+    localStorage.setItem(`notes-position:${piece.id}`, '1');
+    const { reply, last } = await open(`/piece/${piece.id}/practice?from=0`);
+    reply({ type: 'loaded', measureCount: 2, measures, loadMs: 1 });
+    reply({ type: 'practiceScore', score: SCORE, ms: 1 });
+    expect(last('practiceCursor')).toEqual({ type: 'practiceCursor', ids: ['a'], taken: [] });
+  });
+
   it('нажатия с инструмента двигают курсор; тап — переход без зачёта; «Заново» — к такту старта', async () => {
     await instrument.connect(VIRTUAL_DEVICE);
     const { reply, last } = await open(`/piece/${piece.id}/practice`);

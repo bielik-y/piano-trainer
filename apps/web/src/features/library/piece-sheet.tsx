@@ -1,4 +1,5 @@
 import type { OmrJob, Piece } from '@piano/contracts';
+import { checkErrorLimit } from '@piano/practice-engine';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 
@@ -26,7 +27,11 @@ import {
   useToast,
 } from '@/ui';
 
+import { HintBox, ProgressCard } from '@/features/progress/progress-card';
+import { usePendingAttempts, usePieceDetails } from '@/features/progress/queries';
+import { pieceHint, playedToday, progressNow, STATUS_TAG_TEXT, statusTag } from '@/features/progress/status';
 import { useTitle } from '@/hooks/use-title';
+import { attemptQueue } from '@/services/attempt-queue';
 
 import { CoverPicker } from './cover-picker';
 import { requestErrorText } from './errors';
@@ -122,7 +127,8 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
   const [renaming, setRenaming] = useState(startRename);
   const [picking, setPicking] = useState(false);
   // «Новое» видно на этом открытии, а на сервере сразу отмечаем, что пьесу открыли.
-  const [wasNew] = useState(piece.openedAt === null);
+  // Пьеса, которую уже играли в «Учить», новой не бывает, даже если шторку ещё не открывали.
+  const [wasNew] = useState(piece.openedAt === null && piece.progress.lastPlayedAt === null);
   const marked = useRef(false);
 
   useEffect(() => {
@@ -151,6 +157,13 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
     });
   };
 
+  // Разучивание: статусы тактов с сервера плюс неотправленные попытки (DESIGN.md §15, холст «Произведение — …»).
+  const details = usePieceDetails(piece.id);
+  const pending = usePendingAttempts();
+  const progress = details.data?.piece ?? progressNow(piece, pending);
+  const learn = statusTag(progress);
+  const hint = pieceHint(progress, playedToday(progress, attemptQueue.lastPlayedDay(piece.id)), checkErrorLimit(progress.scoredMeasures));
+
   const errors = piece.suspiciousMeasures.map((m) => measureIssueText(piece, m));
   const ec = errors.length;
   const tempo = piece.tempoBpm ? `♩ ${piece.tempoBpm}` : (piece.tempoText ?? 'Не указан');
@@ -171,8 +184,9 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
             <Button tone="sec" to={`/piece/${piece.id}/notes`} icon={<NotesIcon size={18} />}>
               Ноты
             </Button>
-            <Button to={`/piece/${piece.id}/practice`} icon={<PlayIcon />}>
-              Учить
+            {/* «Начать проверку» — прогон с первого такта; «Учить» — с места, где остановились в нотах. */}
+            <Button to={`/piece/${piece.id}/practice${hint.primary === 'check' ? '?from=0' : ''}`} icon={<PlayIcon />}>
+              {hint.primary === 'check' ? 'Начать проверку' : 'Учить'}
             </Button>
           </>
         }
@@ -205,6 +219,10 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
                 <div className={s.tag}>
                   <Tag tone="new">Новое</Tag>
                 </div>
+              ) : learn ? (
+                <div className={s.tag}>
+                  <Tag tone={learn}>{STATUS_TAG_TEXT[learn]}</Tag>
+                </div>
               ) : null}
               <h2 className={s.title}>{piece.title || 'Без названия'}</h2>
               <div className={`sub ${s.author}`}>{piece.composer ?? 'Автор не указан'}</div>
@@ -214,6 +232,9 @@ function PieceView({ piece, api, startRename }: { piece: Piece; api: SheetApi; s
             <MoreIcon />
           </RoundButton>
         </div>
+
+        <ProgressCard progress={progress} measures={details.data?.measures ?? null} loading={details.isPending} />
+        <HintBox hint={hint} />
 
         <div className={s.stats}>
           <Stats>

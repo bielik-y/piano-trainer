@@ -24,6 +24,16 @@
 .header {
   padding: 0 4px;
 }
+.headerRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.headerAction {
+  flex: none;
+  margin-top: 2px;
+}
 .title {
   margin: 6px 0 0;
   font-size: 40px;

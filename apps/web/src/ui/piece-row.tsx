@@ -21,6 +21,8 @@ type PieceRowProps = {
   subTone?: 'fail';
   /** Синяя ссылка в конце подстроки («· Указать»): своё нажатие, строку не открывает. */
   subAction?: { label: string; onClick: () => void };
+  /** Мелкая синяя строка под подстрокой: «52 из 73», «Нужна проверка» (разучивание). */
+  line?: string | null;
   /** Полоска распознавания 0…1 (нет — нет полоски). */
   progress?: number | null;
   tag?: ReactNode;
@@ -62,6 +64,7 @@ export function PieceRow(p: PieceRowProps) {
             </>
           ) : null}
         </span>
+        {p.line ? <span className={s.line}>{p.line}</span> : null}
         {p.progress !== undefined && p.progress !== null ? (
           <span className={s.progress}>
             <ProgressBar value={p.progress} />

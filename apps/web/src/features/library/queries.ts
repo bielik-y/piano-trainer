@@ -84,6 +84,8 @@ export type LibraryCard = {
   errorCount: number;
   progress: { text: string; fraction: number } | null;
   failShort: string | null;
+  /** Готовая пьеса (не задача распознавания): по ней экран считает статус разучивания. */
+  piece: Piece | null;
 };
 
 export function pieceCard(p: Piece): LibraryCard {
@@ -94,11 +96,13 @@ export function pieceCard(p: Piece): LibraryCard {
     title: p.title,
     composer: p.composer ?? 'Автор не указан',
     hasComposer: Boolean(p.composer),
-    status: p.openedAt === null ? 'new' : null,
+    // «Новое» — ни разу не открывали; пьеса, которую уже играли в «Учить», новой не бывает.
+    status: p.openedAt === null && p.progress.lastPlayedAt === null ? 'new' : null,
     measureCount: p.measureCount,
     errorCount: p.suspiciousMeasures.length,
     progress: null,
     failShort: null,
+    piece: p,
   };
 }
 
@@ -119,6 +123,7 @@ export function jobCard(job: OmrJob): LibraryCard {
     errorCount: 0,
     progress: failed ? null : jobProgress(job),
     failShort: failed ? failureText(job.error?.code).short : null,
+    piece: null,
   };
 }
 
@@ -144,6 +149,7 @@ function uploadCard(id: number, vars: UploadVars | undefined): LibraryCard {
     errorCount: 0,
     progress: { text: 'Загружаем ноты на сервер', fraction: 0 },
     failShort: null,
+    piece: null,
   };
 }
 

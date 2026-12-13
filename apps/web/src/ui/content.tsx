@@ -17,14 +17,20 @@ export function Screen({ children, label }: { children: ReactNode; label?: strin
 }
 
 /** Шапка экрана: капс-надпись, заголовок 40 с синей точкой, синяя черта 36×2. */
-export function ScreenHeader({ eyebrow, title }: { eyebrow: string; title: string }) {
+/** Шапка экрана: капс, заголовок 40 с синей точкой, синяя черта; action — кнопка справа (справка «i»). */
+export function ScreenHeader({ eyebrow, title, action }: { eyebrow: string; title: string; action?: ReactNode }) {
   return (
     <header className={s.header}>
-      <div className="caps">{eyebrow}</div>
-      <h1 className={s.title}>
-        {title}
-        <b>.</b>
-      </h1>
+      <div className={s.headerRow}>
+        <div>
+          <div className="caps">{eyebrow}</div>
+          <h1 className={s.title}>
+            {title}
+            <b>.</b>
+          </h1>
+        </div>
+        {action ? <div className={s.headerAction}>{action}</div> : null}
+      </div>
       <div className={s.rule} />
     </header>
   );

@@ -1,3 +1,4 @@
+import type { Attempt } from '@piano/contracts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 
@@ -5,9 +6,28 @@ import { useOpenAddSheet } from '@/features/library/add-sheet';
 import { requestErrorText } from '@/features/library/errors';
 import { useLibrary, type LibraryCard } from '@/features/library/queries';
 import { piecesCountText } from '@/features/library/text';
+import { LearnHelpSheet } from '@/features/progress/learn-help';
+import { usePendingAttempts } from '@/features/progress/queries';
+import { libraryLine, progressNow, STATUS_TAG_TEXT, statusTag } from '@/features/progress/status';
 import { useTitle } from '@/hooks/use-title';
 import { apiBaseUrl } from '@/services/api/config';
-import { Button, Chip, ChipGroup, Cover, EmptyState, Panel, PieceList, PieceRow, Screen, ScreenHeader, SearchField, Skeleton, Tag } from '@/ui';
+import {
+  Button,
+  Chip,
+  ChipGroup,
+  Cover,
+  EmptyState,
+  InfoIcon,
+  Panel,
+  PieceList,
+  PieceRow,
+  RoundButton,
+  Screen,
+  ScreenHeader,
+  SearchField,
+  Skeleton,
+  Tag,
+} from '@/ui';
 
 import s from './library.module.css';
 
@@ -32,6 +52,8 @@ export function LibraryScreen() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [help, setHelp] = useState(false);
+  const pending = usePendingAttempts();
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -52,7 +74,18 @@ export function LibraryScreen() {
 
   return (
     <Screen label="Библиотека">
-      <ScreenHeader eyebrow={eyebrow} title="Библиотека" />
+      <ScreenHeader
+        eyebrow={eyebrow}
+        title="Библиотека"
+        action={
+          // Справка о разучивании — только когда есть что разучивать.
+          library.pieceCount > 0 ? (
+            <RoundButton label="Как разучивать пьесу" onClick={() => setHelp(true)}>
+              <InfoIcon size={22} />
+            </RoundButton>
+          ) : undefined
+        }
+      />
 
       {library.isLoading ? <LoadingList /> : null}
 
@@ -105,6 +138,7 @@ export function LibraryScreen() {
                     key={card.key}
                     card={card}
                     entering={entering.has(card.key)}
+                    pending={pending}
                     onSheet={(rename) => navigate(`/piece/${card.route}${rename ? '?rename=1' : ''}`)}
                   />
                 ))}
@@ -116,13 +150,27 @@ export function LibraryScreen() {
         </>
       ) : null}
 
+      <LearnHelpSheet open={help} onClose={() => setHelp(false)} />
       <Outlet />
     </Screen>
   );
 }
 
-function LibraryRow({ card, entering, onSheet }: { card: LibraryCard; entering: boolean; onSheet: (rename?: boolean) => void }) {
+function LibraryRow({
+  card,
+  entering,
+  pending,
+  onSheet,
+}: {
+  card: LibraryCard;
+  entering: boolean;
+  pending: readonly Attempt[];
+  onSheet: (rename?: boolean) => void;
+}) {
   const ready = card.status !== 'digitizing' && card.status !== 'failed';
+  // Разучивание: с сервера плюс неотправленные попытки — статус меняется сразу после игры.
+  const progress = card.piece ? progressNow(card.piece, pending) : null;
+  const learn = progress ? statusTag(progress) : null;
   const tag =
     card.status === 'digitizing' ? (
       <Tag tone="dig">Оцифровка</Tag>
@@ -130,8 +178,10 @@ function LibraryRow({ card, entering, onSheet }: { card: LibraryCard; entering: 
       <Tag tone="err">Ошибка</Tag>
     ) : card.errorCount > 0 ? (
       <Tag tone="err">{card.errorCount} ош.</Tag>
-    ) : card.status === 'new' ? (
+    ) : card.status === 'new' && !progress?.lastPlayedAt ? (
       <Tag tone="new">Новое</Tag>
+    ) : learn ? (
+      <Tag tone={learn}>{STATUS_TAG_TEXT[learn]}</Tag>
     ) : null;
   const sub = card.progress ? card.progress.text : card.failShort ?? card.composer;
   return (
@@ -143,6 +193,7 @@ function LibraryRow({ card, entering, onSheet }: { card: LibraryCard; entering: 
       sub={sub}
       subTone={card.failShort ? 'fail' : undefined}
       subAction={ready && !card.hasComposer ? { label: 'Указать', onClick: () => onSheet(true) } : undefined}
+      line={progress ? libraryLine(progress) : null}
       progress={card.progress ? card.progress.fraction : null}
       tag={tag}
       to={ready ? `/piece/${card.route}/notes` : undefined}
