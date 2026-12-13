@@ -85,23 +85,67 @@ export function sortAttempts(attempts: readonly Attempt[]): Attempt[] {
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** Прогресс целиком: сводка по пьесе и статусы всех тактов — ответ `GET /v1/pieces/:id/progress`. */
+export interface ProgressDetails {
+  piece: PieceProgress;
+  measures: MeasureProgress[];
+}
+
 /**
- * История тактов: по каждому — подряд идущие чистые разы с конца.
+ * Журнал, сведённый к состоянию: по такту — сыгран ли и сколько чистых раз подряд с конца, по пьесе —
+ * статус, последние попытки и прогон. Этого хватает, чтобы продолжить счёт новыми попытками: так клиент
+ * добавляет к прогрессу с сервера ещё не отправленные попытки (advanceProgress).
  * Без свойств в параметрах конструктора: API запускает пакет в Node, а тот только вырезает типы.
  */
-class MeasureLog {
+class ProgressLog {
   private readonly streak = new Map<number, number>();
   private readonly played = new Set<number>();
   private readonly scored: readonly number[];
   private readonly criterion: MasteryCriterion;
+  private status: PieceStatus = 'not_started';
+  private lastPlayedAt: string | null = null;
+  private lastCountedAt: string | null = null;
+  private lastCheck: CheckResult | null = null;
+  private knownSince: string | null = null;
 
   constructor(scored: readonly number[], criterion: MasteryCriterion) {
     this.scored = scored;
     this.criterion = criterion;
   }
 
-  /** Учесть засчитанную попытку: только такты, сыгранные целиком. */
+  static from(details: ProgressDetails, criterion: MasteryCriterion): ProgressLog {
+    const log = new ProgressLog(
+      details.measures.map((m) => m.index),
+      criterion,
+    );
+    for (const m of details.measures) {
+      if (m.status !== 'not_started') log.played.add(m.index);
+      log.streak.set(m.index, m.cleanInRow);
+    }
+    const p = details.piece;
+    log.status = p.status;
+    log.lastPlayedAt = p.lastPlayedAt;
+    log.lastCountedAt = p.lastCountedAt;
+    log.lastCheck = p.lastCheck;
+    log.knownSince = p.knownSince;
+    return log;
+  }
+
+  /** Учесть попытку; незасчитанная меняет только lastPlayedAt. */
   push(attempt: Attempt) {
+    this.lastPlayedAt = attempt.createdAt;
+    if (!isCounted(attempt)) return;
+    this.lastCountedAt = attempt.createdAt;
+    const check = checkRun(attempt, this.measures(), this.criterion);
+    if (check) {
+      this.lastCheck = check;
+      if (check.passed && this.status !== 'known') {
+        this.status = 'known';
+        this.knownSince = attempt.localDate;
+      }
+    }
+    if (this.status === 'not_started') this.status = 'learning';
+    // Только такты, сыгранные целиком.
     for (const m of attempt.measures) {
       if (!m.complete) continue;
       this.played.add(m.index);
@@ -109,7 +153,7 @@ class MeasureLog {
     }
   }
 
-  statuses(): MeasureProgress[] {
+  measures(): MeasureProgress[] {
     const need = this.criterion.cleanInRow;
     return this.scored.map((index) => {
       const clean = Math.min(this.streak.get(index) ?? 0, need);
@@ -117,6 +161,53 @@ class MeasureLog {
       return { index, status, cleanInRow: clean };
     });
   }
+
+  details(): ProgressDetails {
+    const measures = this.measures();
+    const knownMeasures = measures.filter((m) => m.status === 'known').length;
+    return {
+      measures,
+      piece: {
+        status: this.status,
+        knownMeasures,
+        scoredMeasures: measures.length,
+        allKnown: this.status === 'learning' && measures.length > 0 && knownMeasures === measures.length,
+        lastPlayedAt: this.lastPlayedAt,
+        lastCountedAt: this.lastCountedAt,
+        lastCheck: this.lastCheck,
+        knownSince: this.knownSince,
+      },
+    };
+  }
+}
+
+/** Прогресс по всему журналу (порядок попыток любой). */
+export function progressDetails(
+  attempts: readonly Attempt[],
+  scoredMeasures: readonly number[],
+  criterion: MasteryCriterion = WAIT_MASTERY,
+): ProgressDetails {
+  const log = new ProgressLog(scoredMeasures, criterion);
+  for (const a of sortAttempts(attempts)) log.push(a);
+  return log.details();
+}
+
+/**
+ * Продолжить прогресс новыми попытками, не имея журнала: прогресс с сервера плюс неотправленные
+ * попытки — тот же результат, что прогресс по журналу с ними. Попытки не новее lastPlayedAt уже в
+ * журнале (сервер записал, а очередь ещё не узнала) — их пропускаем, чтобы не посчитать дважды.
+ */
+export function advanceProgress(
+  details: ProgressDetails,
+  attempts: readonly Attempt[],
+  criterion: MasteryCriterion = WAIT_MASTERY,
+): ProgressDetails {
+  const last = details.piece.lastPlayedAt;
+  const fresh = last === null ? attempts : attempts.filter((a) => a.createdAt > last);
+  if (fresh.length === 0) return details;
+  const log = ProgressLog.from(details, criterion);
+  for (const a of sortAttempts(fresh)) log.push(a);
+  return log.details();
 }
 
 /** Статусы оцениваемых тактов по журналу (порядок попыток любой). */
@@ -125,9 +216,7 @@ export function measureStatuses(
   scoredMeasures: readonly number[],
   criterion: MasteryCriterion = WAIT_MASTERY,
 ): MeasureProgress[] {
-  const log = new MeasureLog(scoredMeasures, criterion);
-  for (const a of sortAttempts(attempts)) if (isCounted(a)) log.push(a);
-  return log.statuses();
+  return progressDetails(attempts, scoredMeasures, criterion).measures;
 }
 
 /**
@@ -160,41 +249,7 @@ export function pieceProgress(
   scoredMeasures: readonly number[],
   criterion: MasteryCriterion = WAIT_MASTERY,
 ): PieceProgress {
-  const log = new MeasureLog(scoredMeasures, criterion);
-  let status: PieceStatus = 'not_started';
-  let lastPlayedAt: string | null = null;
-  let lastCountedAt: string | null = null;
-  let lastCheck: CheckResult | null = null;
-  let knownSince: string | null = null;
-
-  for (const a of sortAttempts(attempts)) {
-    lastPlayedAt = a.createdAt;
-    if (!isCounted(a)) continue;
-    lastCountedAt = a.createdAt;
-    const check = checkRun(a, log.statuses(), criterion);
-    if (check) {
-      lastCheck = check;
-      if (check.passed && status !== 'known') {
-        status = 'known';
-        knownSince = a.localDate;
-      }
-    }
-    if (status === 'not_started') status = 'learning';
-    log.push(a);
-  }
-
-  const measures = log.statuses();
-  const knownMeasures = measures.filter((m) => m.status === 'known').length;
-  return {
-    status,
-    knownMeasures,
-    scoredMeasures: measures.length,
-    allKnown: status === 'learning' && measures.length > 0 && knownMeasures === measures.length,
-    lastPlayedAt,
-    lastCountedAt,
-    lastCheck,
-    knownSince,
-  };
+  return progressDetails(attempts, scoredMeasures, criterion).piece;
 }
 
 /** Подсказка «что дальше»; playedToday — пьесу сегодня уже играли как угодно (решает клиент по локальной дате). */

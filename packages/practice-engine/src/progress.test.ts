@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { Attempt, MeasureResult } from './attempt.ts';
 import {
+  advanceProgress,
   checkErrorLimit,
   checkRun,
   measureStatuses,
   nextHint,
   pieceProgress,
+  progressDetails,
   scoredMeasureIndices,
   WAIT_MASTERY,
   type MeasureProgress,
@@ -309,3 +311,37 @@ describe('scoredMeasureIndices', () => {
     expect(scoredMeasureIndices(4, [1, 3, 9])).toEqual([0, 2]);
   });
 });
+
+describe('advanceProgress', () => {
+  /** Журналы со всеми переходами: разучивание, прогоны, одна рука, провал, откат такта. */
+  const logs = (): Attempt[][] => [
+    [att(), att({ hands: 'R' }), att(), att({ free: true, bad: { 0: 2 } }), att()],
+    [att(), att(), att(), att({ day: 2, dayFirst: true, bad: { 1: 3 } }), att({ day: 2 }), att({ day: 2 }), att({ day: 2 }), att({ day: 3, dayFirst: true })],
+    [att(), att(), att(), att({ day: 2, dayFirst: true }), att({ day: 3, bad: { 0: 5 } }), att({ day: 4, dayFirst: true })],
+    [att({ measures: part(0, 1), reachedEnd: false }), att({ incomplete: [2], bad: { 2: 1 } }), att({ day: 2, measures: part(2, 3) })],
+  ];
+
+  it('прогресс с сервера + остаток журнала = прогресс по всему журналу, при любой точке разреза', () => {
+    for (const log of logs()) {
+      const whole = progressDetails(log, SCORED);
+      for (let cut = 0; cut <= log.length; cut++) {
+        const server = progressDetails(log.slice(0, cut), SCORED);
+        expect(advanceProgress(server, log.slice(cut))).toEqual(whole);
+      }
+    }
+  });
+
+  it('попытки, которые уже в прогрессе с сервера, второй раз не считаются', () => {
+    const log = [att(), att(), att()];
+    const server = progressDetails(log, SCORED);
+    expect(advanceProgress(server, log)).toBe(server);
+    const next = att({ bad: { 0: 1 } });
+    expect(advanceProgress(server, [log[2]!, next])).toEqual(progressDetails([...log, next], SCORED));
+  });
+
+  it('без новых попыток — тот же объект', () => {
+    const d = progressDetails([att()], SCORED);
+    expect(advanceProgress(d, [])).toBe(d);
+  });
+});
+

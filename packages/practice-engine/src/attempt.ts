@@ -138,7 +138,8 @@ export function createAttemptRecorder({ matcher, hands, measureCount }: AttemptR
         errors: summary.extra,
         missed: summary.missed,
         noteAccuracy: summary.noteAccuracy,
-        durationMs: summary.durationMs,
+        // Метки MIDI дробные (performance.now), в журнале — целые мс.
+        durationMs: Math.round(summary.durationMs),
       };
     },
   };

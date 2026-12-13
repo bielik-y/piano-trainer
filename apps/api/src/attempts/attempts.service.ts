@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Attempt, PieceProgress, PieceProgressDetails, SavedAttempts } from '@piano/contracts';
 import {
-  measureStatuses,
   pieceProgress,
+  progressDetails,
   scoredMeasureIndices,
   WAIT_MASTERY,
   type Attempt as EngineAttempt,
@@ -70,10 +70,7 @@ export class AttemptsService {
   /** Статусы всех тактов пьесы и сводка. */
   details(userId: string, record: PieceRecord): PieceProgressDetails {
     const log = asEngine(this.attempts.listByPieces(userId, [record.id]).get(record.id) ?? []);
-    return {
-      piece: pieceProgress(log, scored(record), WAIT_MASTERY),
-      measures: measureStatuses(log, scored(record), WAIT_MASTERY),
-    };
+    return progressDetails(log, scored(record), WAIT_MASTERY);
   }
 }
 
