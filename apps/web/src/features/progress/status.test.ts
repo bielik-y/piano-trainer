@@ -1,4 +1,4 @@
-import type { Attempt, Piece, PieceProgress } from '@piano/contracts';
+import type { Attempt, MeasureProgress, Piece, PieceProgress } from '@piano/contracts';
 import { pieceProgress, progressDetails, scoredMeasureIndices } from '@piano/practice-engine';
 import { describe, expect, it } from 'vitest';
 
@@ -28,7 +28,8 @@ function att(over: Partial<Attempt> & { bad?: Record<number, number> } = {}): At
     missed: 0,
     noteAccuracy: 1,
     durationMs: 1000,
-    localDate: '2026-12-13',
+    // У каждой попытки свой день: правило «чисто за два дня» не мешает остальным проверкам.
+    localDate: `2026-11-x${seq}`,
     createdAt: `2026-12-13T10:00:${String(seq).padStart(2, '0')}.000Z`,
     ...rest,
   };
@@ -115,9 +116,11 @@ describe('мелочи', () => {
   });
 
   it('подпись плитки такта', () => {
-    expect(measureCaption({ index: 21, status: 'learning', cleanInRow: 2 })).toBe('Такт 22 · 2 из 3 чистых раз, нужен ещё один');
-    expect(measureCaption({ index: 0, status: 'learning', cleanInRow: 0 })).toBe('Такт 1 · 0 из 3 чистых раз, нужно ещё 3');
-    expect(measureCaption({ index: 4, status: 'known', cleanInRow: 3 })).toBe('Такт 5 · выучен: 3 из 3 чистых раз');
-    expect(measureCaption({ index: 4, status: 'not_started', cleanInRow: 0 })).toBe('Такт 5 · ещё не сыгран целиком двумя руками');
+    const m = (index: number, status: MeasureProgress['status'], cleanInRow: number, cleanDays = 1) => ({ index, status, cleanInRow, cleanDays, lastCleanDay: null });
+    expect(measureCaption(m(21, 'learning', 2))).toBe('Такт 22 · 2 из 3 чистых раз, нужен ещё один');
+    expect(measureCaption(m(0, 'learning', 0, 0))).toBe('Такт 1 · 0 из 3 чистых раз, нужно ещё 3');
+    expect(measureCaption(m(2, 'learning', 3))).toBe('Такт 3 · 3 из 3, но за один день — сыграйте его чисто ещё раз в другой день');
+    expect(measureCaption(m(4, 'known', 3, 2))).toBe('Такт 5 · выучен: 3 из 3 чистых раз, не за один день');
+    expect(measureCaption(m(4, 'not_started', 0, 0))).toBe('Такт 5 · ещё не сыгран целиком двумя руками');
   });
 });

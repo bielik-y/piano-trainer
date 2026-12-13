@@ -24,7 +24,7 @@ import practiceStyles from '@/features/practice/practice.module.css';
 import { summarize, type AttemptSummary } from '@/features/practice/summary';
 import { useWaitSession } from '@/features/practice/use-wait-session';
 import { usePieceDetails, useRecordAttempt } from '@/features/progress/queries';
-import { pieceHint, playedToday } from '@/features/progress/status';
+import { LEARN_TEXT, pieceHint, playedToday } from '@/features/progress/status';
 import { requestErrorText } from '@/features/library/errors';
 import { usePieces } from '@/features/library/queries';
 import { useReducedMotion } from '@/hooks/use-media';
@@ -438,7 +438,7 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
         first: startMeasure === 0,
         fromSaved,
       })
-    : 'Сыграйте каждый такт 3 раза подряд без ошибок — он станет зелёным.';
+    : LEARN_TEXT;
   const practicePlaques = practice ? <PracticePlaques status={status} hands={hands} measures={measures} compact={vertical} /> : null;
   const seek = practice ? session.seekMeasure : navigateToMeasure;
   const restartButton = (size: 50 | 52) => (

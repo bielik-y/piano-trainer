@@ -19,9 +19,14 @@ const SCORED = [0, 1, 2, 3];
 
 let seq = 0;
 const pad2 = (v: number) => String(v).padStart(2, '0');
-/** Попытка: по умолчанию засчитанная, вся пьеса чисто. День — '2026-12-DD', время растёт с каждым вызовом. */
+/**
+ * Попытка: по умолчанию засчитанная, вся пьеса чисто; время растёт с каждым вызовом. day задан — попытка в
+ * этот день ('2026-12-DD'). Не задан — время 1 декабря, а локальная дата у каждой попытки своя: правило
+ * «чисто за два разных дня» не мешает тестам остальных правил (его проверяют тесты с явным day).
+ */
 function att(over: Partial<Attempt> & { day?: number; bad?: Record<number, number>; incomplete?: number[] } = {}): Attempt {
-  const { day = 1, bad = {}, incomplete = [], ...rest } = over;
+  const { day: dayGiven, bad = {}, incomplete = [], ...rest } = over;
+  const day = dayGiven ?? 1;
   seq++;
   const dd = String(day).padStart(2, '0');
   const measures: MeasureResult[] = (rest.measures ?? SCORED.map((index) => ({ index, complete: true, errors: 0 }))).map((m) => ({
@@ -43,7 +48,7 @@ function att(over: Partial<Attempt> & { day?: number; bad?: Record<number, numbe
     missed: 0,
     noteAccuracy: 1,
     durationMs: 60_000,
-    localDate: `2026-12-${dd}`,
+    localDate: dayGiven === undefined ? `2026-11-x${seq}` : `2026-12-${dd}`,
     createdAt: `2026-12-${dd}T10:${pad2(Math.floor(seq / 60))}:${pad2(seq % 60)}.000Z`,
     ...rest,
     measures,
@@ -70,6 +75,19 @@ describe('measureStatuses', () => {
     expect(byIndex(measureStatuses(log, SCORED))[0]).toEqual(['known', 3]);
     log.push(att());
     expect(byIndex(measureStatuses(log, SCORED))[0]).toEqual(['known', 3]);
+  });
+
+  it('3 чистых раза за один день — ещё не выучен; чистый раз на другой день — выучен', () => {
+    const log = [att({ day: 1 }), att({ day: 1 }), att({ day: 1 }), att({ day: 1 })];
+    expect(measureStatuses(log, SCORED)[0]).toEqual({ index: 0, status: 'learning', cleanInRow: 3, cleanDays: 1, lastCleanDay: '2026-12-01' });
+    log.push(att({ day: 2 }));
+    expect(measureStatuses(log, SCORED)[0]).toEqual({ index: 0, status: 'known', cleanInRow: 3, cleanDays: 2, lastCleanDay: '2026-12-02' });
+  });
+
+  it('дни считаются внутри серии: раз вчера и два сегодня — выучен; ошибка обнуляет и дни', () => {
+    expect(byIndex(measureStatuses([att({ day: 1 }), att({ day: 2 }), att({ day: 2 })], SCORED))[0]).toEqual(['known', 3]);
+    const broken = [att({ day: 1 }), att({ day: 1, bad: { 0: 1 } }), att({ day: 2 }), att({ day: 2 }), att({ day: 2 })];
+    expect(measureStatuses(broken, SCORED)[0]).toMatchObject({ status: 'learning', cleanInRow: 3, cleanDays: 1 });
   });
 
   it('ошибка в выученном такте → снова «разучиваю», счёт с нуля', () => {
@@ -239,15 +257,18 @@ describe('pieceProgress', () => {
     expect(p.lastCheck).toMatchObject({ passed: false, errors: 3, limit: 2, badMeasures: [1, 2] });
   });
 
-  it('после провала такты снова выучены → прогон на следующий день проходит', () => {
+  it('после провала: такты заново — 3 чистых раза, но за два дня; прогон — ещё на следующий день', () => {
     const log = [
       att(), att(), att(),
       att({ day: 2, dayFirst: true, bad: { 1: 3 } }),
       att({ day: 2 }), att({ day: 2 }), att({ day: 2 }),
     ];
+    // Три раза за тот же день — такт 2 ещё не выучен.
+    expect(pieceProgress(log, SCORED)).toMatchObject({ status: 'learning', allKnown: false, knownMeasures: 3 });
+    log.push(att({ day: 3 }));
     expect(pieceProgress(log, SCORED)).toMatchObject({ status: 'learning', allKnown: true });
-    log.push(att({ day: 3, dayFirst: true }));
-    expect(pieceProgress(log, SCORED)).toMatchObject({ status: 'known', knownSince: '2026-12-03' });
+    log.push(att({ day: 4, dayFirst: true }));
+    expect(pieceProgress(log, SCORED)).toMatchObject({ status: 'known', knownSince: '2026-12-04' });
   });
 
   it('«Знаю ноты» не откатывается, даже если такты снова в «разучиваю»', () => {
@@ -319,6 +340,8 @@ describe('advanceProgress', () => {
     [att(), att(), att(), att({ day: 2, dayFirst: true, bad: { 1: 3 } }), att({ day: 2 }), att({ day: 2 }), att({ day: 2 }), att({ day: 3, dayFirst: true })],
     [att(), att(), att(), att({ day: 2, dayFirst: true }), att({ day: 3, bad: { 0: 5 } }), att({ day: 4, dayFirst: true })],
     [att({ measures: part(0, 1), reachedEnd: false }), att({ incomplete: [2], bad: { 2: 1 } }), att({ day: 2, measures: part(2, 3) })],
+    // Правило двух дней: серия за один день, подтверждение назавтра, ошибка посреди.
+    [att({ day: 1 }), att({ day: 1 }), att({ day: 1 }), att({ day: 2, bad: { 3: 1 } }), att({ day: 2 }), att({ day: 3 }), att({ day: 3 })],
   ];
 
   it('прогресс с сервера + остаток журнала = прогресс по всему журналу, при любой точке разреза', () => {

@@ -307,7 +307,8 @@ export const SavedAttempts = z
 export type SavedAttempts = z.infer<typeof SavedAttempts>;
 
 export const MeasureStatus = z.enum(['not_started', 'learning', 'known']).meta({
-  description: 'not_started — не сыгран целиком; learning — последние 3 раза не все чистые; known — «знаю ноты»',
+  description:
+    'not_started — не сыгран целиком; learning — разучивается; known — «знаю ноты»: последние 3 раза чистые, и не за один день',
 });
 export type MeasureStatus = z.infer<typeof MeasureStatus>;
 
@@ -321,6 +322,10 @@ export const MeasureProgress = z.object({
   status: MeasureStatus,
   /** Сколько последних раз подряд такт сыгран чисто, 0–3: «2 из 3». */
   cleanInRow: z.number().int().nonnegative(),
+  /** На сколько разных дней пришлись эти чистые разы, 0–2: «знаю ноты» — от двух (решение 2026-12-13). */
+  cleanDays: z.number().int().nonnegative(),
+  /** Локальная дата последнего чистого раза из серии; null — серии нет. */
+  lastCleanDay: z.iso.date().nullable(),
 });
 export type MeasureProgress = z.infer<typeof MeasureProgress>;
 

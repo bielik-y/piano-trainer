@@ -44,8 +44,9 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
     key: 'library-cache',
   }),
   maxAge: 7 * DAY,
-  // v2: у пьесы появилось поле cover — кэш без него сбрасывается.
-  buster: 'v2',
+  // v2: у пьесы появилось поле cover — кэш без него сбрасывается. v3: у пьесы — progress, у тактов в
+  // статусах разучивания — cleanDays и lastCleanDay (правило двух дней).
+  buster: 'v3',
   dehydrateOptions: {
     shouldDehydrateQuery: (query) => defaultShouldDehydrateQuery(query) && query.queryKey[0] !== SCORE_KEY,
   },

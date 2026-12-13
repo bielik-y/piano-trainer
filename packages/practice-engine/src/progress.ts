@@ -6,15 +6,20 @@ import type { Attempt } from './attempt.ts';
 
 /** Пороги разучивания; значения — дизайн-решения (ARCHITECTURE §5.3, «Откуда числа»). */
 export interface MasteryCriterion {
-  /** Такт «знаю ноты», когда столько последних раз подряд он сыгран чисто. */
+  /** Такт «знаю ноты», когда столько последних раз подряд он сыгран чисто… */
   cleanInRow: number;
+  /**
+   * …и эти чистые разы пришлись хотя бы на столько разных дней (решение 2026-12-13): три раза подряд за
+   * вечер — это «получается сейчас», а не «запомнил»; один чистый раз на другой день это подтверждает.
+   */
+  cleanDays: number;
   /** Порог ошибок прогона — не меньше этого… */
   checkErrorsMin: number;
   /** …и одна ошибка на столько оцениваемых тактов, с округлением вверх. */
   checkMeasuresPerError: number;
 }
 
-export const WAIT_MASTERY: MasteryCriterion = { cleanInRow: 3, checkErrorsMin: 2, checkMeasuresPerError: 16 };
+export const WAIT_MASTERY: MasteryCriterion = { cleanInRow: 3, cleanDays: 2, checkErrorsMin: 2, checkMeasuresPerError: 16 };
 
 export type MeasureStatus = 'not_started' | 'learning' | 'known';
 export type PieceStatus = 'not_started' | 'learning' | 'known';
@@ -24,6 +29,10 @@ export interface MeasureProgress {
   status: MeasureStatus;
   /** Сколько последних раз подряд такт сыгран чисто (0…cleanInRow): «2 из 3». */
   cleanInRow: number;
+  /** На сколько разных дней пришлись эти чистые разы (0…cleanDays): «3 из 3, но всё сегодня». */
+  cleanDays: number;
+  /** Локальная дата последнего чистого раза из серии; null — серии нет. */
+  lastCleanDay: string | null;
 }
 
 /** Итог проверочного прогона. */
@@ -97,8 +106,12 @@ export interface ProgressDetails {
  * добавляет к прогрессу с сервера ещё не отправленные попытки (advanceProgress).
  * Без свойств в параметрах конструктора: API запускает пакет в Node, а тот только вырезает типы.
  */
+/** Серия чистых раз такта с конца: сколько раз, за сколько разных дней, последний день. */
+type Streak = { count: number; days: number; lastDay: string | null };
+const NO_STREAK: Streak = { count: 0, days: 0, lastDay: null };
+
 class ProgressLog {
-  private readonly streak = new Map<number, number>();
+  private readonly streak = new Map<number, Streak>();
   private readonly played = new Set<number>();
   private readonly scored: readonly number[];
   private readonly criterion: MasteryCriterion;
@@ -120,7 +133,7 @@ class ProgressLog {
     );
     for (const m of details.measures) {
       if (m.status !== 'not_started') log.played.add(m.index);
-      log.streak.set(m.index, m.cleanInRow);
+      log.streak.set(m.index, { count: m.cleanInRow, days: m.cleanDays, lastDay: m.lastCleanDay });
     }
     const p = details.piece;
     log.status = p.status;
@@ -145,20 +158,33 @@ class ProgressLog {
       }
     }
     if (this.status === 'not_started') this.status = 'learning';
-    // Только такты, сыгранные целиком.
+    // Только такты, сыгранные целиком. Счёт и дни ограничены порогами: больше для статуса не нужно,
+    // а состояние с сервера (advanceProgress) хранит их так же.
+    const { cleanInRow, cleanDays } = this.criterion;
     for (const m of attempt.measures) {
       if (!m.complete) continue;
       this.played.add(m.index);
-      this.streak.set(m.index, m.errors === 0 ? (this.streak.get(m.index) ?? 0) + 1 : 0);
+      if (m.errors > 0) {
+        this.streak.set(m.index, NO_STREAK);
+        continue;
+      }
+      const prev = this.streak.get(m.index) ?? NO_STREAK;
+      const newDay = prev.lastDay !== attempt.localDate;
+      this.streak.set(m.index, {
+        count: Math.min(prev.count + 1, cleanInRow),
+        days: Math.min(prev.days + (newDay ? 1 : 0), cleanDays),
+        lastDay: attempt.localDate,
+      });
     }
   }
 
   measures(): MeasureProgress[] {
-    const need = this.criterion.cleanInRow;
+    const { cleanInRow, cleanDays } = this.criterion;
     return this.scored.map((index) => {
-      const clean = Math.min(this.streak.get(index) ?? 0, need);
-      const status: MeasureStatus = !this.played.has(index) ? 'not_started' : clean >= need ? 'known' : 'learning';
-      return { index, status, cleanInRow: clean };
+      const st = this.streak.get(index) ?? NO_STREAK;
+      const known = st.count >= cleanInRow && st.days >= cleanDays;
+      const status: MeasureStatus = !this.played.has(index) ? 'not_started' : known ? 'known' : 'learning';
+      return { index, status, cleanInRow: st.count, cleanDays: st.days, lastCleanDay: st.lastDay };
     });
   }
 

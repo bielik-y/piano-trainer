@@ -27,7 +27,8 @@ function att(over: Partial<Attempt> & { bad?: Record<number, number> } = {}): At
     missed: 0,
     noteAccuracy: 0.96,
     durationMs: 42_000,
-    localDate: '2026-12-13',
+    // У каждой попытки свой день: правило «чисто за два дня» не мешает остальным проверкам.
+    localDate: `2026-11-x${seq}`,
     createdAt: `2026-12-13T10:00:${String(seq).padStart(2, '0')}.000Z`,
     ...rest,
   };
@@ -51,6 +52,18 @@ describe('итог попытки', () => {
     expect(summarize(att(), before, numberOf).hint).toBe('Все такты выучены! Осталась проверка — завтра первым делом сыграйте пьесу целиком.');
     const partly = progressDetails([att(), att({ bad: { 3: 1 } })], SCORED);
     expect(summarize(att(), partly, numberOf).hint).toBe('Выучены такты 1, 2 и 3.');
+  });
+
+  it('3 из 3 за один день — такты ждут чистого раза в другой день', () => {
+    const sameDay = { localDate: '2026-12-13' };
+    const before = progressDetails([att(sameDay), att(sameDay)], SCORED);
+    const s = summarize(att(sameDay), before, numberOf);
+    expect(s.status).toBe('learning');
+    expect(s.hint).toBe('Такты 1, 2, 3 и 4 — 3 из 3 за сегодня: сыграйте их чисто ещё раз в другой день, и они станут выученными.');
+    // назавтра чистый раз — выучены
+    const yesterday = progressDetails([att(sameDay), att(sameDay), att(sameDay)], SCORED);
+    const next = summarize(att({ localDate: '2026-12-14' }), yesterday, numberOf);
+    expect(next.hint).toBe('Все такты выучены! Осталась проверка — завтра первым делом сыграйте пьесу целиком.');
   });
 
   it('первый чистый раз — «на шаг ближе»', () => {

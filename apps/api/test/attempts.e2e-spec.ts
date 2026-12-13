@@ -82,8 +82,8 @@ describe('Попытки и прогресс (e2e)', () => {
       knownSince: null,
     });
     expect((await details()).measures).toEqual([
-      { index: 0, status: 'not_started', cleanInRow: 0 },
-      { index: 1, status: 'not_started', cleanInRow: 0 },
+      { index: 0, status: 'not_started', cleanInRow: 0, cleanDays: 0, lastCleanDay: null },
+      { index: 1, status: 'not_started', cleanInRow: 0, cleanDays: 0, lastCleanDay: null },
     ]);
   });
 
@@ -102,28 +102,33 @@ describe('Попытки и прогресс (e2e)', () => {
     expect((await details()).measures.map((m) => m.cleanInRow)).toEqual([1, 1]);
   });
 
-  it('серия попыток: 3 чистых — «Нужна проверка», прогон на следующий день — «Знаю ноты»', async () => {
+  it('серия попыток: 3 чистых за два дня — «Нужна проверка», прогон на следующий день — «Знаю ноты»', async () => {
     await save([attempt(), attempt({ hands: 'R' }), attempt(), attempt({ free: true, bad: 3 }), attempt()]);
+    // Три чистых раза, но за один день — ещё не выучены.
+    expect((await getPiece()).progress).toMatchObject({ status: 'learning', knownMeasures: 0, allKnown: false });
+    expect((await details()).measures[0]).toEqual({ index: 0, status: 'learning', cleanInRow: 3, cleanDays: 1, lastCleanDay: '2026-12-01' });
+
+    await save([attempt({ day: 2 })]);
     expect((await getPiece()).progress).toMatchObject({ status: 'learning', knownMeasures: 2, allKnown: true });
     expect((await details()).measures).toEqual([
-      { index: 0, status: 'known', cleanInRow: 3 },
-      { index: 1, status: 'known', cleanInRow: 3 },
+      { index: 0, status: 'known', cleanInRow: 3, cleanDays: 2, lastCleanDay: '2026-12-02' },
+      { index: 1, status: 'known', cleanInRow: 3, cleanDays: 2, lastCleanDay: '2026-12-02' },
     ]);
 
-    const check = attempt({ day: 2, dayFirst: true, bad: 2 });
+    const check = attempt({ day: 3, dayFirst: true, bad: 2 });
     await save([check]);
     const { piece: progress, measures } = await details();
     expect(progress).toMatchObject({
       status: 'known',
-      knownSince: '2026-12-02',
+      knownSince: '2026-12-03',
       lastCheck: { at: check.createdAt, errors: 2, limit: 2, passed: true, badMeasures: [1] },
     });
     // Такт с ошибками прогона — снова «разучиваю», пьеса остаётся «Знаю ноты».
-    expect(measures[1]).toEqual({ index: 1, status: 'learning', cleanInRow: 0 });
+    expect(measures[1]).toEqual({ index: 1, status: 'learning', cleanInRow: 0, cleanDays: 0, lastCleanDay: null });
   });
 
   it('провал прогона: ошибок больше порога — пьеса «Разучиваю», lastCheck.passed = false', async () => {
-    await save([attempt(), attempt(), attempt(), attempt({ day: 2, dayFirst: true, bad: 3 })]);
+    await save([attempt(), attempt(), attempt({ day: 2 }), attempt({ day: 3, dayFirst: true, bad: 3 })]);
     expect((await getPiece()).progress).toMatchObject({
       status: 'learning',
       allKnown: false,
@@ -134,7 +139,7 @@ describe('Попытки и прогресс (e2e)', () => {
   it('порядок отправки не важен: журнал упорядочен по createdAt', async () => {
     const log = [attempt(), attempt(), attempt(), attempt({ bad: 1 })];
     await save([...log].reverse());
-    expect((await details()).measures[1]).toEqual({ index: 1, status: 'learning', cleanInRow: 0 });
+    expect((await details()).measures[1]).toMatchObject({ index: 1, status: 'learning', cleanInRow: 0 });
   });
 
   it('чужая и несуществующая пьеса — rejected, остальное сохраняется', async () => {

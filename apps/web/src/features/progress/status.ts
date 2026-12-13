@@ -73,7 +73,7 @@ export function pieceHint(progress: PieceProgress, today: boolean, limit: number
     case 'not_started':
       return { ...base, tone: 'neutral', title: null, text: 'Откройте «Учить» и сыграйте пьесу двумя руками.' };
     case 'learning':
-      return { ...base, tone: 'neutral', title: null, text: 'Сыграйте каждый такт 3 раза подряд без ошибок — он станет зелёным.' };
+      return { ...base, tone: 'neutral', title: null, text: LEARN_TEXT };
     case 'check_today':
       return {
         ...base,
@@ -104,11 +104,18 @@ export function pieceHint(progress: PieceProgress, today: boolean, limit: number
   }
 }
 
+/** Как выучить такт (решение 2026-12-13): 3 чистых раза подряд, и не за один день. */
+export const LEARN_TEXT = 'Сыграйте каждый такт 3 раза подряд без ошибок, причём хотя бы раз — в другой день, — и он станет зелёным.';
+
+/** Такт сыгран чисто нужное число раз, но всё за один день: ждёт подтверждения в другой день. */
+export const waitsForAnotherDay = (m: MeasureProgress, need = 3) => m.status === 'learning' && m.cleanInRow >= need;
+
 /** Подпись под картой тактов, когда выбрана плитка. */
 export function measureCaption(m: MeasureProgress, need = 3): string {
   const n = m.index + 1;
-  if (m.status === 'known') return `Такт ${n} · выучен: ${need} из ${need} чистых раз`;
+  if (m.status === 'known') return `Такт ${n} · выучен: ${need} из ${need} чистых раз, не за один день`;
   if (m.status === 'not_started') return `Такт ${n} · ещё не сыгран целиком двумя руками`;
+  if (waitsForAnotherDay(m, need)) return `Такт ${n} · ${need} из ${need}, но за один день — сыграйте его чисто ещё раз в другой день`;
   const left = need - m.cleanInRow;
   return `Такт ${n} · ${m.cleanInRow} из ${need} чистых раз, ${left === 1 ? 'нужен ещё один' : `нужно ещё ${left}`}`;
 }
