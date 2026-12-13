@@ -14,19 +14,24 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useParams } from 'react-router';
 
 import { useGoBack } from '@/app/navigation';
+import { AttemptSummaryPanel } from '@/features/practice/attempt-summary';
 import { usePracticeHands } from '@/features/practice/hands';
 import { DevKeyboard, PracticePlaques } from '@/features/practice/practice-parts';
 import practiceStyles from '@/features/practice/practice.module.css';
+import { summarize, type AttemptSummary } from '@/features/practice/summary';
 import { useWaitSession } from '@/features/practice/use-wait-session';
+import { usePieceDetails, useRecordAttempt } from '@/features/progress/queries';
 import { requestErrorText } from '@/features/library/errors';
 import { usePieces } from '@/features/library/queries';
 import { useReducedMotion } from '@/hooks/use-media';
 import { useTitle } from '@/hooks/use-title';
 import { useViewport } from '@/hooks/use-viewport';
+import { isDayFirst } from '@/services/attempt-queue';
 import { useKeepAwake } from '@/services/keep-awake';
 import { instrument, useInstrument } from '@/services/midi/instrument';
 import { VIRTUAL_DEVICE } from '@/services/midi/virtual';
 import { NotationFrame, type NotationHandle, type ViewToHostMessage } from '@/services/notation/notation-frame';
+import { localDate, uuidv7 } from '@/services/uuid';
 import {
   ArrowDownIcon,
   BackIcon,
@@ -202,8 +207,37 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
   const navigateNow = useRef(navigateToMeasure);
   navigateNow.current = navigateToMeasure;
 
+  // Разучивание: прогресс перед попыткой (сервер + неотправленные) — для «первой за день» и итога.
+  const details = usePieceDetails(pieceId, practice);
+  const detailsNow = useRef(details.data);
+  detailsNow.current = details.data;
+  const lastPlayedNow = useRef<string | null>(null);
+  lastPlayedNow.current = details.data?.piece.lastPlayedAt ?? piece?.progress.lastPlayedAt ?? null;
+  const measuresNow = useRef(measures);
+  measuresNow.current = measures;
+  const recordAttempt = useRecordAttempt();
+  const [summary, setSummary] = useState<AttemptSummary | null>(null);
+
   const session = useWaitSession({
     enabled: practice,
+    attemptMeta: () => {
+      const now = new Date();
+      return {
+        id: uuidv7(now.getTime()),
+        pieceId,
+        dayFirst: isDayFirst(pieceId, lastPlayedNow.current),
+        localDate: localDate(now),
+        createdAt: now.toISOString(),
+      };
+    },
+    onAttempt: (attempt, end) => {
+      const before = detailsNow.current;
+      recordAttempt(attempt);
+      // Итог — только когда пьеса сыграна до конца; «Заново», смена рук и выход сохраняют молча.
+      if (end === 'end') {
+        setSummary(summarize(attempt, before, (i) => measuresNow.current?.[i]?.number ?? String(i + 1)));
+      }
+    },
     post: (message) => notation.current?.post(message),
     // Курсор ушёл за край экрана — листаем к его такту (автоперелистывание).
     showMeasure: (index) => {
@@ -590,6 +624,17 @@ function NotesContent({ pieceId, practice, onRetry }: { pieceId: string; practic
           onClose={() => setKeyboardOpen(false)}
           // Вертикально — над нижними кнопками, чтобы «Заново» оставалась под рукой.
           style={{ left, width: Math.min(areaWidth, 560), bottom: insets.bottom + 8 + (vertical ? 64 + 8 : 0) }}
+        />
+      ) : null}
+
+      {practice && summary ? (
+        <AttemptSummaryPanel
+          summary={summary}
+          onClose={() => setSummary(null)}
+          onAgain={() => {
+            setSummary(null);
+            session.restart();
+          }}
         />
       ) : null}
 

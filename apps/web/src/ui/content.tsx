@@ -60,10 +60,20 @@ export function Panel({ title, aside, list, label, className, children }: PanelP
 
 /* --- Теги --- */
 
-export type TagTone = 'new' | 'err' | 'gray' | 'dig';
-const TAG_CLASS: Record<TagTone, string | undefined> = { new: s.tagNew, err: s.tagErr, gray: s.tagGray, dig: s.tagDig };
+export type TagTone = 'new' | 'err' | 'gray' | 'dig' | 'learn' | 'known';
+const TAG_CLASS: Record<TagTone, string | undefined> = {
+  new: s.tagNew,
+  err: s.tagErr,
+  gray: s.tagGray,
+  dig: s.tagDig,
+  learn: s.tagNew,
+  known: s.tagKnown,
+};
 
-/** Тег строки и шторки: «Новое», «Оцифровка» (с пульсирующей точкой), «Ошибка», «2 ош.». */
+/**
+ * Тег строки и шторки: «Новое», «Оцифровка» (с пульсирующей точкой), «Ошибка», «2 ош.»; статусы разучивания —
+ * «Разучиваю» (синий, как «Новое») и «Знаю ноты» (зелёный), DESIGN.md §15.
+ */
 export function Tag({ tone, children, style }: { tone: TagTone; children: ReactNode; style?: CSSProperties }) {
   return (
     <span className={cx(s.tag, TAG_CLASS[tone])} style={style}>

@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router';
 
+import { useAttemptSync } from '@/features/progress/queries';
 import { useTitle } from '@/hooks/use-title';
 import { Button, Screen, ScreenHeader } from '@/ui';
 
@@ -14,9 +15,15 @@ import { useSession } from './queries';
  */
 export function AuthGate() {
   const session = useSession();
-  if (session.data) return session.data.user ? <Outlet /> : <LoginScreen />;
+  if (session.data) return session.data.user ? <SignedIn /> : <LoginScreen />;
   if (session.isError) return <OfflineScreen onRetry={() => void session.refetch()} retrying={session.isFetching} />;
   return <div className={s.splash} aria-busy="true" />;
+}
+
+/** Приложение после входа: в фоне досылаются неотправленные попытки разучивания. */
+function SignedIn() {
+  useAttemptSync();
+  return <Outlet />;
 }
 
 function OfflineScreen({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {

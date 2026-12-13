@@ -116,21 +116,28 @@ export function subscribeInput(listener: (events: readonly InputEvent[]) => void
 }
 
 let started = false;
+/** Отписки от устройств: нужны только тестам, чтобы перезапуск не удваивал события. */
+const stops: (() => void)[] = [];
 /** Подписки на устройства — один раз на запуск приложения. */
 function startInstrument() {
   if (started) return;
   started = true;
   for (const input of [webMidi, virtualInput]) {
-    input?.subscribe((events) => {
-      // Сначала практика: путь «клавиша → подсветка» не ждёт перерисовки экрана.
-      for (const listener of inputListeners) listener(events);
-      setState((s) => ({ keyboard: applyInputEvents(s.keyboard, events) }));
-    });
-    input?.onDevicesChanged(() => void instrument.refresh());
+    if (!input) continue;
+    stops.push(
+      input.subscribe((events) => {
+        // Сначала практика: путь «клавиша → подсветка» не ждёт перерисовки экрана.
+        for (const listener of inputListeners) listener(events);
+        setState((s) => ({ keyboard: applyInputEvents(s.keyboard, events) }));
+      }),
+      input.onDevicesChanged(() => void instrument.refresh()),
+    );
   }
-  webMidi.onConnectionLost((deviceId) => {
-    if (getState().device?.id === deviceId) setState((s) => ({ state: 'lost', keyboard: releaseAll(s.keyboard) }));
-  });
+  stops.push(
+    webMidi.onConnectionLost((deviceId) => {
+      if (getState().device?.id === deviceId) setState((s) => ({ state: 'lost', keyboard: releaseAll(s.keyboard) }));
+    }),
+  );
   if (webMidi.supported && storage.get(ACCESS_KEY)) void instrument.requestAccess();
   else void instrument.refresh();
 }
@@ -151,6 +158,7 @@ export function useInstrument<T>(selector: (s: InstrumentState) => T): T {
 
 /** Для тестов: начальное состояние. */
 export function resetInstrumentForTests() {
+  for (const stop of stops.splice(0)) stop();
   started = false;
   state = { ...state, devices: [], device: null, state: 'disconnected', error: null, keyboard: EMPTY_KEYBOARD, access: 'none' };
 }

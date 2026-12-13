@@ -3,6 +3,7 @@ import {
   OmrJobList,
   Piece,
   PieceList,
+  PieceProgressDetails,
   type CreatePieceFromOmr,
   type TimeSignatureChoice,
   type UpdatePiece,
@@ -59,4 +60,9 @@ export function markPieceOpened(id: string): Promise<Piece> {
 /** MusicXML партитуры. В Piece.scoreUrl уже есть префикс /v1, а apiBaseUrl() его содержит. */
 export function fetchScoreXml(id: string): Promise<string> {
   return apiText(`/pieces/${id}/score.musicxml`);
+}
+
+/** Разучивание по тактам: статусы всех тактов и сводка (карта тактов, «2 из 3», итог попытки). */
+export function fetchPieceProgress(id: string): Promise<PieceProgressDetails> {
+  return apiJson(PieceProgressDetails, `/pieces/${id}/progress`);
 }

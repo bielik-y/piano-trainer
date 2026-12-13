@@ -92,6 +92,10 @@
   background: var(--gray-tint);
   color: var(--ink2);
 }
+.tagKnown {
+  background: var(--green-tint);
+  color: var(--green-ink);
+}
 .tagDig {
   background: var(--blue);
   color: #fff;

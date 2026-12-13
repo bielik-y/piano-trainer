@@ -1,5 +1,14 @@
 import type { HostToViewMessage } from '@piano/notation-view/protocol';
-import { createWaitMatcher, type InputEvent, type WaitMatcher, type WaitUpdate } from '@piano/practice-engine';
+import {
+  createAttemptRecorder,
+  createWaitMatcher,
+  type Attempt,
+  type AttemptMeta,
+  type AttemptRecorder,
+  type InputEvent,
+  type WaitMatcher,
+  type WaitUpdate,
+} from '@piano/practice-engine';
 import type { Hands, PracticeScore } from '@piano/score-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -19,6 +28,9 @@ export interface WaitStatus {
   expected: readonly number[];
 }
 
+/** Почему попытка закончилась: пьеса сыграна до конца, «Заново», смена рук или уход с экрана. */
+export type AttemptEnd = 'end' | 'restart' | 'hands' | 'leave';
+
 type Options = {
   /** Практика включена (экран «Учить»); иначе хук ничего не делает. */
   enabled: boolean;
@@ -28,6 +40,10 @@ type Options = {
   /** С какого такта начинать (место в режиме нот); к нему ведёт «Заново». */
   startMeasure: number;
   hands: Hands;
+  /** id, пьеса, дата и «первая за день» для новой попытки; null — попытку не записываем. */
+  attemptMeta: () => AttemptMeta | null;
+  /** Попытка закончилась и в ней взята хотя бы одна нота. */
+  onAttempt: (attempt: Attempt, end: AttemptEnd) => void;
 };
 
 const sameStatus = (a: WaitStatus | null, b: WaitStatus) =>
@@ -49,6 +65,8 @@ export function useWaitSession(options: Options) {
   opts.current = options;
   const matcher = useRef<WaitMatcher | null>(null);
   const score = useRef<PracticeScore | null>(null);
+  /** Запись текущей попытки; null — попытка уже закончена (сыграна до конца) или игры нет. */
+  const recorder = useRef<AttemptRecorder | null>(null);
   /** Доля старта: к ней ведёт «Заново». */
   const startGroup = useRef(0);
   const fromMeasure = useRef(0);
@@ -79,8 +97,26 @@ export function useWaitSession(options: Options) {
     if (g) opts.current.showMeasure(g.measureIndex);
   }, []);
 
+  /** Закончить текущую попытку: готовая (с взятыми нотами) уходит в onAttempt. */
+  const finishAttempt = useCallback((end: AttemptEnd) => {
+    const r = recorder.current;
+    recorder.current = null;
+    if (!r) return;
+    const meta = opts.current.attemptMeta();
+    const attempt = meta ? r.finish(meta) : null;
+    if (attempt) opts.current.onAttempt(attempt, end);
+  }, []);
+
+  /** Новая попытка с текущего места матчера (сразу после reset). */
+  const startAttempt = useCallback(() => {
+    const m = matcher.current;
+    const s = score.current;
+    recorder.current = m && s ? createAttemptRecorder({ matcher: m, hands: opts.current.hands, measureCount: s.measures.length }) : null;
+  }, []);
+
   const apply = useCallback(
     (u: WaitUpdate) => {
+      recorder.current?.record(u);
       const { post } = opts.current;
       if (u.completed) post({ type: 'practiceHit', ids: [...u.completed.ids] });
       if (u.wrong) post({ type: 'practiceMiss', ids: u.wrong.ids, ghost: { nearId: u.wrong.nearId, steps: u.wrong.steps } });
@@ -89,20 +125,22 @@ export function useWaitSession(options: Options) {
     [sendCursor],
   );
 
-  /** Новая засчитываемая попытка с такта measure. */
+  /** Новая засчитываемая попытка с такта measure; прежняя (смена рук) сохраняется. */
   const startAt = useCallback(
-    (measure: number) => {
+    (measure: number, end: AttemptEnd = 'hands') => {
       const s = score.current;
       if (!s) return;
+      finishAttempt(end);
       const m = createWaitMatcher({ score: s, hands: opts.current.hands });
       startGroup.current = m.groupAt(measure);
       m.reset(startGroup.current);
       matcher.current = m;
+      startAttempt();
       opts.current.post({ type: 'practiceClear' });
       sendCursor();
       publish();
     },
-    [publish, sendCursor],
+    [publish, sendCursor, finishAttempt, startAttempt],
   );
 
   /** Индекс нот пришёл от бандла (load с practice): начинаем с места в нотах. */
@@ -111,23 +149,27 @@ export function useWaitSession(options: Options) {
       if (!opts.current.enabled) return;
       score.current = next;
       opts.current.post({ type: 'setPractice', on: true });
-      startAt(opts.current.startMeasure);
+      startAt(opts.current.startMeasure, 'restart');
     },
     [startAt],
   );
 
-  /** Переход к доле group: попытка без зачёта. */
+  /** Переход к доле group: попытка без зачёта. После конца пьесы — новая попытка (тоже без зачёта). */
   const seekGroup = useCallback(
     (group: number) => {
       const m = matcher.current;
       if (!m) return;
+      if (!recorder.current) {
+        m.reset(group);
+        startAttempt();
+      }
       m.seek(group);
       fromMeasure.current = m.current()?.measureIndex ?? 0;
       opts.current.post({ type: 'practiceClear' });
       sendCursor();
       publish();
     },
-    [publish, sendCursor],
+    [publish, sendCursor, startAttempt],
   );
 
   const seekMeasure = useCallback(
@@ -149,15 +191,17 @@ export function useWaitSession(options: Options) {
     [seekGroup],
   );
 
-  /** «Заново»: к такту старта, обычная попытка. */
+  /** «Заново»: прежняя попытка сохраняется молча, новая — к такту старта. */
   const restart = useCallback(() => {
     const m = matcher.current;
     if (!m) return;
+    finishAttempt('restart');
     m.reset(startGroup.current);
+    startAttempt();
     opts.current.post({ type: 'practiceClear' });
     sendCursor();
     publish();
-  }, [publish, sendCursor]);
+  }, [publish, sendCursor, finishAttempt, startAttempt]);
 
   // Нажатия с инструмента — прямо в движок.
   useEffect(() => {
@@ -171,9 +215,22 @@ export function useWaitSession(options: Options) {
         apply(m.feed(event));
         changed = true;
       }
+      // Последняя доля взята — попытка закончена, итог показывает экран.
+      if (changed && m.isComplete()) finishAttempt('end');
       if (changed) publish();
     });
-  }, [options.enabled, apply, publish]);
+  }, [options.enabled, apply, publish, finishAttempt]);
+
+  // Ушли с экрана («Назад», закрыли вкладку) — недоигранная попытка сохраняется молча.
+  useEffect(() => {
+    if (!options.enabled) return;
+    const leave = () => finishAttempt('leave');
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, [options.enabled, finishAttempt]);
 
   // Сменили руки: новая попытка с такта, на котором стоит курсор.
   const handsNow = useRef(options.hands);

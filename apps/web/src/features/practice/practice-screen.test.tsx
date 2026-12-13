@@ -1,5 +1,5 @@
 import { Piece } from '@piano/contracts';
-import { pieceProgress, scoredMeasureIndices } from '@piano/practice-engine';
+import { pieceProgress, progressDetails, scoredMeasureIndices, type Attempt } from '@piano/practice-engine';
 import type { HostToViewMessage, ViewToHostMessage } from '@piano/notation-view/protocol';
 import type { PracticeScore, ScoreNote } from '@piano/score-core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import { routes } from '@/app/router';
 import { signedIn, TEST_SESSION } from '@/features/auth/test-session';
 import { readPosition } from '@/features/notes/position';
 import { resetDeviceToken, TOKEN_KEY } from '@/services/api/client';
+import { attemptQueue } from '@/services/attempt-queue';
 import { instrument, resetInstrumentForTests, virtualInput } from '@/services/midi/instrument';
 import { VIRTUAL_DEVICE } from '@/services/midi/virtual';
 import { ToastProvider } from '@/ui/toast';
@@ -56,11 +57,23 @@ const note = (id: string, midi: number, measureIndex: number, onsetQ: number): S
 const measures = [0, 1].map((index) => ({ index, number: String(index + 1), timeSig: { beats: 2, beatType: 4 }, fifths: 0, startQ: index * 2, durationQ: 2 }));
 const SCORE: PracticeScore = { tempoBpm: 120, measures, notes: [note('a', 60, 0, 0), note('b', 62, 0, 1), note('c', 64, 1, 2), note('d', 65, 1, 3)] };
 
+/** Попытки, которые экран отправил на сервер. */
+let posted: Attempt[] = [];
+
 function mockApi() {
+  posted = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init: RequestInit = {}) => {
       const path = new URL(url).pathname + new URL(url).search;
+      if (path === '/v1/attempts') {
+        const { attempts } = JSON.parse(String(init.body)) as { attempts: Attempt[] };
+        posted.push(...attempts);
+        return new Response(JSON.stringify({ saved: attempts.map((a) => a.id), rejected: [] }), { headers: { 'Content-Type': 'application/json' } });
+      }
+      if (path === `/v1/pieces/${piece.id}/progress`) {
+        return new Response(JSON.stringify(progressDetails([], scoredMeasureIndices(2))), { headers: { 'Content-Type': 'application/json' } });
+      }
       if (path === '/v1/auth/session') return new Response(JSON.stringify(TEST_SESSION), { headers: { 'Content-Type': 'application/json' } });
       if (path.startsWith('/v1/pieces?')) {
         return new Response(JSON.stringify({ items: [piece], nextCursor: null, serverTime: NOW }), { headers: { 'Content-Type': 'application/json' } });
@@ -96,6 +109,7 @@ beforeEach(async () => {
   localStorage.clear();
   localStorage.setItem(TOKEN_KEY, 'pt_test');
   resetDeviceToken();
+  attemptQueue.reloadForTests();
   mockApi();
   await instrument.disconnect();
   resetInstrumentForTests();
@@ -140,6 +154,42 @@ describe('экран «Учить»', () => {
     expect(last('practiceCursor')).toMatchObject({ ids: ['a'] });
     expect(await screen.findByText('Ожидание')).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Пианино не подключено/ })).toBeNull();
+  });
+
+  it('пьеса сыграна до конца — итог попытки, попытка уходит на сервер; «Ещё раз» — снова с такта старта', async () => {
+    await instrument.connect(VIRTUAL_DEVICE);
+    const { reply, last } = await open(`/piece/${piece.id}/practice`);
+    reply({ type: 'loaded', measureCount: 2, measures, loadMs: 1 });
+    reply({ type: 'practiceScore', score: SCORE, ms: 1 });
+    act(() => virtualInput!.press(60));
+    act(() => virtualInput!.press(63)); // неверно
+    for (const midi of [62, 64, 65]) act(() => virtualInput!.press(midi));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Итог попытки' });
+    expect(dialog.textContent).toContain('Итог попытки · такты 1–2');
+    expect(dialog.textContent).toContain('Почти без ошибок');
+    expect(dialog.textContent).toContain('Ошиблись в такте 1 — он снова «разучиваю».');
+    expect(screen.getByText('Разучиваю')).toBeTruthy();
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({ pieceId: piece.id, hands: 'RL', free: false, reachedEnd: true, dayFirst: true, errors: 1 });
+    expect(Number.isInteger(posted[0]!.durationMs)).toBe(true);
+    await waitFor(() => expect(localStorage.getItem('attempt-queue')).toBe('[]'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ещё раз' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(last('practiceCursor')).toMatchObject({ ids: ['a'] });
+  });
+
+  it('«Заново» посреди пьесы — попытка сохраняется без итога', async () => {
+    await instrument.connect(VIRTUAL_DEVICE);
+    const { reply } = await open(`/piece/${piece.id}/practice`);
+    reply({ type: 'loaded', measureCount: 2, measures, loadMs: 1 });
+    reply({ type: 'practiceScore', score: SCORE, ms: 1 });
+    act(() => virtualInput!.press(60));
+    fireEvent.click(screen.getByRole('button', { name: /^Заново/ }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({ reachedEnd: false });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('настройки: «Руки» вместо «Листания»; смена рук сохраняется', async () => {
